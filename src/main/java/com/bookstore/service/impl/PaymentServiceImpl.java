@@ -10,7 +10,7 @@ import com.bookstore.mapper.OrderMapper;
 import com.bookstore.repository.OrderRepository;
 import com.bookstore.service.PaymentService;
 import com.bookstore.service.order.OrderReservation;
-import com.bookstore.service.order.OrderStockRestorer;
+import com.bookstore.service.order.OrderStockRestorationService;
 import com.bookstore.service.payment.PaymentAdapter;
 import com.bookstore.service.payment.PaymentAdapterFactory;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +26,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
     private final PaymentAdapterFactory paymentAdapterFactory;
-    private final OrderStockRestorer orderStockRestorer;
+    private final OrderStockRestorationService orderStockRestorationService;
     private final OrderReservation orderReservation;
 
     @Override
@@ -36,6 +36,7 @@ public class PaymentServiceImpl implements PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         if (OrderStatus.PAID.equals(order.getStatus())) {
+            log.debug("Order {} is already paid; returning existing result", orderId);
             return orderMapper.toDto(order);
         }
 
@@ -58,6 +59,8 @@ public class PaymentServiceImpl implements PaymentService {
 
         try {
             PaymentAdapter paymentAdapter = paymentAdapterFactory.getAdapter(paymentMethod);
+            log.debug("Processing payment for order {} using {}",
+                    orderId, paymentAdapter.getPaymentMethod());
             boolean paid = paymentAdapter.pay(
                     new PaymentRequest(order.getId(), order.getTotalAmount()));
 
@@ -67,6 +70,7 @@ public class PaymentServiceImpl implements PaymentService {
             }
 
             order.setStatus(OrderStatus.PAID);
+            log.info("Payment completed for order {}", orderId);
             return orderMapper.toDto(orderRepository.save(order));
         } catch (BadRequestException ex) {
             if (!OrderStatus.FAILED.equals(order.getStatus())) {
@@ -80,7 +84,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (OrderStatus.FAILED.equals(order.getStatus())) {
             return;
         }
-        orderStockRestorer.restore(order);
+        orderStockRestorationService.restore(order);
         order.setStatus(OrderStatus.FAILED);
         orderRepository.save(order);
         log.warn("Order {} marked as FAILED: {}", order.getId(), reason);

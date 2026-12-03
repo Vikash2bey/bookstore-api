@@ -12,6 +12,7 @@ import com.bookstore.repository.UserRepository;
 import com.bookstore.service.AuthService;
 import com.bookstore.service.security.JwtService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
@@ -46,7 +48,10 @@ public class AuthServiceImpl implements AuthService {
         User savedUser = userRepository.save(user);
         UserDetails userDetails = userDetailsService.loadUserByUsername(savedUser.getEmail());
 
-        return AuthResponse.tokenResponseData(jwtService.generateToken(userDetails), savedUser.getId(), savedUser.getEmail(), savedUser.getName());
+        AuthResponse response = AuthResponse.tokenResponseData(
+                jwtService.generateToken(userDetails), savedUser.getId(), savedUser.getEmail(), savedUser.getName());
+        log.info("Registered user {}", savedUser.getId());
+        return response;
     }
 
     @Override
@@ -61,10 +66,13 @@ public class AuthServiceImpl implements AuthService {
 
         UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
 
-        return AuthResponse.tokenResponseData(jwtService.generateToken(userDetails), user.getId(), user.getEmail(), user.getName());
+        AuthResponse response = AuthResponse.tokenResponseData(
+                jwtService.generateToken(userDetails), user.getId(), user.getEmail(), user.getName());
+        log.info("User {} logged in successfully", user.getId());
+        return response;
     }
 
-    public Long getCurrentUserID(String email) {
+    public Long getCurrentUserId(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found")).getId();
     }

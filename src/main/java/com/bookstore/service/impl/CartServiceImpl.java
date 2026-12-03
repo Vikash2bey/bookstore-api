@@ -15,6 +15,7 @@ import com.bookstore.repository.CartRepository;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.service.CartService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class CartServiceImpl implements CartService {
 
     private final CartRepository cartRepository;
@@ -33,12 +35,13 @@ public class CartServiceImpl implements CartService {
     @Transactional
     public CartDto getCart(Long userId) {
         Cart cart = getOrCreateCart(userId);
+        log.debug("Retrieved cart for user {} with {} items", userId, cart.getItems().size());
         return cartMapper.toDto(cart);
     }
 
     @Override
     @Transactional
-    public CartDto addItemCart(Long userId, AddCartItemRequest request) {
+    public CartDto addItem(Long userId, AddCartItemRequest request) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
@@ -63,6 +66,7 @@ public class CartServiceImpl implements CartService {
             newItem.setQuantity(request.quantity());
             cart.getItems().add(newItem);
         } else {
+            log.debug("Increasing quantity of book {} in cart for user {}", book.getId(), userId);
             try {
                 existingItem.setQuantity(Math.addExact(existingItem.getQuantity(), request.quantity()));
             } catch (ArithmeticException ex) {
@@ -71,12 +75,13 @@ public class CartServiceImpl implements CartService {
         }
 
         cartRepository.save(cart);
+        log.info("Added book {} to cart for user {}", book.getId(), userId);
         return cartMapper.toDto(cart);
     }
 
     @Override
     @Transactional
-    public CartDto updateItemCart(Long userId, Long bookId, UpdateCartItemRequest request) {
+    public CartDto updateItem(Long userId, Long bookId, UpdateCartItemRequest request) {
         Cart cart = getOrCreateCart(userId);
         CartItem item = cart.getItems().stream()
                 .filter(cartItem -> cartItem.getBook().getId().equals(bookId))
@@ -84,12 +89,14 @@ public class CartServiceImpl implements CartService {
                 .orElseThrow(() -> new ResourceNotFoundException("Item not found in cart"));
 
         item.setQuantity(request.quantity());
-        return cartMapper.toDto(cartRepository.save(cart));
+        Cart savedCart = cartRepository.save(cart);
+        log.info("Updated book {} quantity in cart for user {}", bookId, userId);
+        return cartMapper.toDto(savedCart);
     }
 
     @Override
     @Transactional
-    public CartDto removeItemCart(Long userId, Long bookId) {
+    public CartDto removeItem(Long userId, Long bookId) {
         Cart cart = getOrCreateCart(userId);
         boolean removed = cart.getItems().removeIf(item -> item.getBook().getId().equals(bookId));
 
@@ -97,7 +104,9 @@ public class CartServiceImpl implements CartService {
             throw new ResourceNotFoundException("Item not found in cart");
         }
 
-        return cartMapper.toDto(cartRepository.save(cart));
+        Cart savedCart = cartRepository.save(cart);
+        log.info("Removed book {} from cart for user {}", bookId, userId);
+        return cartMapper.toDto(savedCart);
     }
 
     private Cart getOrCreateCart(Long userId) {

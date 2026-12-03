@@ -45,7 +45,8 @@ public class OrderServiceImpl implements OrderService {
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             Order existing = orderRepository.findByUserIdAndIdempotencyKey(userId, idempotencyKey).orElse(null);
             if (existing != null) {
-                log.warn("Order already exists for idempotency key {}", idempotencyKey);
+                log.debug("Returning existing order {} for user {} after idempotency match",
+                        existing.getId(), userId);
                 return orderMapper.toDto(existing);
             }
         }
@@ -64,7 +65,6 @@ public class OrderServiceImpl implements OrderService {
                 .map(item -> item.getBook().getId())
                 .toList();
 
-        log.info("Creating new order for user {}", userId);
         Map<Long, Book> locked = bookRepository.findAllByIdForUpdate(bookIds).stream()
                 .collect(Collectors.toMap(Book::getId, Function.identity()));
 
@@ -85,15 +85,19 @@ public class OrderServiceImpl implements OrderService {
         Order savedOrder = orderRepository.save(order);
         cart.getItems().clear();
         cartRepository.save(cart);
+        log.info("Created order {} for user {} with {} items",
+                savedOrder.getId(), userId, savedOrder.getItems().size());
         return orderMapper.toDto(savedOrder);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<OrderDto> getOrdersForUser(Long userId) {
-        return orderRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+        List<OrderDto> orders = orderRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(orderMapper::toDto)
                 .toList();
+        log.debug("Retrieved {} orders for user {}", orders.size(), userId);
+        return orders;
     }
 
     @Override
@@ -101,6 +105,7 @@ public class OrderServiceImpl implements OrderService {
     public OrderDto getOrder(Long userId, Long orderId) {
         Order order = orderRepository.findByIdAndUserId(orderId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        log.debug("Retrieved order {} for user {}", orderId, userId);
         return orderMapper.toDto(order);
     }
 
