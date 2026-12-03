@@ -32,24 +32,24 @@ public class CartController {
     public ResponseEntity<CartDto> addItem(@Valid @RequestBody AddCartItemRequest request,
                                            Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(cartService.addItemCart(currentUserId(authentication), request));
+                .body(cartService.addItem(currentUserId(authentication), request));
     }
 
     @PutMapping("/cart/items/{bookId}")
     public ResponseEntity<CartDto> updateItem(@PathVariable @Positive Long bookId,
                                               @Valid @RequestBody UpdateCartItemRequest request,
                                               Authentication authentication) {
-        return ResponseEntity.ok(cartService.updateItemCart(currentUserId(authentication), bookId, request));
+        return ResponseEntity.ok(cartService.updateItem(currentUserId(authentication), bookId, request));
     }
 
     @DeleteMapping("/cart/items/{bookId}")
     public ResponseEntity<CartDto> removeItem(@PathVariable @Positive Long bookId,
                                               Authentication authentication) {
-        return ResponseEntity.ok(cartService.removeItemCart(currentUserId(authentication), bookId));
+        return ResponseEntity.ok(cartService.removeItem(currentUserId(authentication), bookId));
     }
 
     private Long currentUserId(Authentication authentication) {
         String email = authentication.getName();
-        return authService.getCurrentUserID(email);
+        return authService.getCurrentUserId(email);
     }
 }

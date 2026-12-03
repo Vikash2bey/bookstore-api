@@ -46,6 +46,6 @@ public class OrderController {
 
     private Long currentUserId(Authentication authentication) {
         String email = authentication.getName();
-        return authService.getCurrentUserID(email);
+        return authService.getCurrentUserId(email);
     }
 }
