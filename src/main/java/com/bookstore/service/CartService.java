@@ -6,8 +6,8 @@ import com.bookstore.dto.UpdateCartItemRequest;
 
 public interface CartService {
     CartDto getCart(Long userId);
-    CartDto addItemCart(Long userId, AddCartItemRequest request);
-    CartDto updateItemCart(Long userId, Long bookId, UpdateCartItemRequest request);
-    CartDto removeItemCart(Long userId, Long bookId);
+    CartDto addItem(Long userId, AddCartItemRequest request);
+    CartDto updateItem(Long userId, Long bookId, UpdateCartItemRequest request);
+    CartDto removeItem(Long userId, Long bookId);
 }
 

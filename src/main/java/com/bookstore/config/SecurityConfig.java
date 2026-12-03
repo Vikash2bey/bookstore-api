@@ -28,7 +28,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     @Value("${app.cors.allowed-origins:http://localhost:3000}")
-    private String allowedorigins;
+    private String allowedOrigins;
 
     @Bean
     public ServletRegistrationBean<Servlet> h2ConsoleServletRegistration() throws Exception {
@@ -57,7 +57,7 @@ public class SecurityConfig {
                 )
                 .cors(cors -> cors.configurationSource(request -> {
                     var corsConfiguration = new CorsConfiguration();
-                    corsConfiguration.setAllowedOrigins(java.util.List.of(allowedorigins));
+                    corsConfiguration.setAllowedOrigins(java.util.List.of(allowedOrigins));
                     corsConfiguration.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
                     corsConfiguration.setAllowedHeaders(java.util.List.of("*"));
                     return corsConfiguration;

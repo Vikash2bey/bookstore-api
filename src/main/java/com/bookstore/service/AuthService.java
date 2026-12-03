@@ -7,5 +7,5 @@ import com.bookstore.dto.auth.RegisterRequest;
 public interface AuthService {
     AuthResponse register(RegisterRequest request);
     AuthResponse login(LoginRequest request);
-    Long getCurrentUserID(String email);
+    Long getCurrentUserId(String email);
 }
