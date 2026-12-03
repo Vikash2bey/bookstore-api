@@ -5,7 +5,7 @@ import com.bookstore.entity.Order;
 import com.bookstore.entity.OrderItem;
 import com.bookstore.exception.ResourceNotFoundException;
 import com.bookstore.repository.BookRepository;
-import com.bookstore.service.order.OrderStockRestorer;
+import com.bookstore.service.order.OrderStockRestorationService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
-class OrderStockRestorerTest {
+class OrderStockRestorationServiceTest {
 
     @Test
     void restoresQuantityUsingLockedInventoryRows() {
@@ -29,7 +29,7 @@ class OrderStockRestorerTest {
         BookRepository books = mock(BookRepository.class);
         when(books.findAllByIdForUpdate(List.of(1L))).thenReturn(List.of(book));
 
-        new OrderStockRestorer(books).restore(order);
+        new OrderStockRestorationService(books).restore(order);
 
         assertThat(book.getStock()).isEqualTo(5);
         verify(books).findAllByIdForUpdate(List.of(1L));
@@ -47,7 +47,7 @@ class OrderStockRestorerTest {
         BookRepository books = mock(BookRepository.class);
         when(books.findAllByIdForUpdate(List.of(1L))).thenReturn(List.of());
 
-        assertThatThrownBy(() -> new OrderStockRestorer(books).restore(order))
+        assertThatThrownBy(() -> new OrderStockRestorationService(books).restore(order))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 }

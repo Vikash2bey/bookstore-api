@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class OrderStockRestorer {
+public class OrderStockRestorationService {
 
     private final BookRepository bookRepository;
 
