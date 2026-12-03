@@ -14,10 +14,10 @@ import java.time.LocalDateTime;
 public class OrderReservation {
 
     private final Duration duration;
-    private final OrderStockRestorer stockRestorer;
+    private final OrderStockRestorationService stockRestorer;
 
     public OrderReservation(@Value("${app.orders.reservation-duration:PT15M}") String duration,
-                            OrderStockRestorer stockRestorer) {
+                            OrderStockRestorationService stockRestorer) {
         this.duration = Duration.parse(duration);
         if (this.duration.isZero() || this.duration.isNegative()) {
             throw new IllegalArgumentException("Order reservation duration must be positive");

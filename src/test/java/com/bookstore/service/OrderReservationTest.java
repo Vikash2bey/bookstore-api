@@ -3,7 +3,7 @@ package com.bookstore.service;
 import com.bookstore.entity.Order;
 import com.bookstore.entity.OrderStatus;
 import com.bookstore.service.order.OrderReservation;
-import com.bookstore.service.order.OrderStockRestorer;
+import com.bookstore.service.order.OrderStockRestorationService;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
@@ -14,7 +14,7 @@ import static org.mockito.Mockito.*;
 
 class OrderReservationTest {
 
-    private final OrderStockRestorer stock = mock(OrderStockRestorer.class);
+    private final OrderStockRestorationService stock = mock(OrderStockRestorationService.class);
     private final OrderReservation reservation = new OrderReservation("PT15M", stock);
 
     @Test

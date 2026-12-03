@@ -10,7 +10,7 @@ import com.bookstore.mapper.OrderMapper;
 import com.bookstore.repository.OrderRepository;
 import com.bookstore.service.impl.PaymentServiceImpl;
 import com.bookstore.service.order.OrderReservation;
-import com.bookstore.service.order.OrderStockRestorer;
+import com.bookstore.service.order.OrderStockRestorationService;
 import com.bookstore.service.payment.PaymentAdapter;
 import com.bookstore.service.payment.PaymentAdapterFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +33,7 @@ class PaymentServiceImplTest {
     @Mock private OrderMapper mapper;
     @Mock private PaymentAdapterFactory adapters;
     @Mock private PaymentAdapter adapter;
-    @Mock private OrderStockRestorer stock;
+    @Mock private OrderStockRestorationService stock;
     @Mock private OrderReservation reservation;
     private PaymentServiceImpl service;
 

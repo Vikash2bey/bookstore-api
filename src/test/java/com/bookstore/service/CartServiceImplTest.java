@@ -55,7 +55,7 @@ class CartServiceImplTest {
         when(books.findById(2L)).thenReturn(Optional.of(book));
         when(carts.findByUserId(1L)).thenReturn(Optional.of(cart));
 
-        service.addItemCart(1L, new AddCartItemRequest(2L, 3));
+        service.addItem(1L, new AddCartItemRequest(2L, 3));
 
         assertThat(item.getQuantity()).isEqualTo(5);
         verify(carts).save(cart);
@@ -70,7 +70,7 @@ class CartServiceImplTest {
         when(users.findById(1L)).thenReturn(Optional.of(user));
         when(books.findById(2L)).thenReturn(Optional.of(book));
 
-        assertThatThrownBy(() -> service.addItemCart(1L, new AddCartItemRequest(2L, 1)))
+        assertThatThrownBy(() -> service.addItem(1L, new AddCartItemRequest(2L, 1)))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(carts, mapper);
     }
@@ -91,7 +91,7 @@ class CartServiceImplTest {
         when(books.findById(2L)).thenReturn(Optional.of(book));
         when(carts.findByUserId(1L)).thenReturn(Optional.of(cart));
 
-        assertThatThrownBy(() -> service.addItemCart(1L, new AddCartItemRequest(2L, 1)))
+        assertThatThrownBy(() -> service.addItem(1L, new AddCartItemRequest(2L, 1)))
                 .isInstanceOf(BadRequestException.class);
         assertThat(item.getQuantity()).isEqualTo(Integer.MAX_VALUE);
         verify(carts, never()).save(any());
@@ -101,7 +101,7 @@ class CartServiceImplTest {
     void updatingMissingItemReturnsNotFound() {
         when(carts.findByUserId(1L)).thenReturn(Optional.of(new Cart()));
 
-        assertThatThrownBy(() -> service.updateItemCart(1L, 2L, new UpdateCartItemRequest(1)))
+        assertThatThrownBy(() -> service.updateItem(1L, 2L, new UpdateCartItemRequest(1)))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(carts, never()).save(any());
     }
