@@ -18,6 +18,8 @@ import java.util.Objects;
 @AllArgsConstructor
 public class Order {
 
+    private static final OrderStatus DEFAULT_STATUS = OrderStatus.PENDING_PAYMENT;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -28,7 +30,8 @@ public class Order {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private OrderStatus status = OrderStatus.CREATED;
+    @Builder.Default
+    private OrderStatus status = DEFAULT_STATUS;
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal totalAmount;
@@ -38,6 +41,9 @@ public class Order {
 
     @Column(name = "expires_at", updatable = false)
     private LocalDateTime expiresAt;
+
+    @Column(name = "payment_started_at")
+    private LocalDateTime paymentStartedAt;
 
     @Column(name = "idempotency_key")
     private String idempotencyKey;
@@ -49,7 +55,7 @@ public class Order {
         this.user = Objects.requireNonNull(user, "user is required");
         this.idempotencyKey = idempotencyKey;
         this.expiresAt = Objects.requireNonNull(expiresAt, "expiry is required");
-        this.status = OrderStatus.PENDING_PAYMENT;
+        this.status = DEFAULT_STATUS;
         this.totalAmount = BigDecimal.ZERO;
     }
 
@@ -74,7 +80,7 @@ public class Order {
             createdAt = LocalDateTime.now();
         }
         if (status == null) {
-            status = OrderStatus.CREATED;
+            status = DEFAULT_STATUS;
         }
     }
 

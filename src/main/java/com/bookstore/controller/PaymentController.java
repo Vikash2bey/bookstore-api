@@ -1,8 +1,8 @@
 package com.bookstore.controller;
 
 import com.bookstore.dto.OrderDto;
-import com.bookstore.service.AuthService;
 import com.bookstore.service.PaymentService;
+import com.bookstore.service.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class PaymentController {
 
-    private final AuthService authService;
+    private final CurrentUser currentUser;
     private final PaymentService paymentService;
 
     @PostMapping("/{orderId}/pay")
@@ -25,11 +25,6 @@ public class PaymentController {
             @PathVariable @Positive Long orderId,
             @RequestParam(defaultValue = "CARD") @Size(max = 255) String paymentMethod,
             Authentication authentication) {
-        return ResponseEntity.ok(paymentService.payForOrder(currentUserId(authentication), orderId, paymentMethod));
-    }
-
-    private Long currentUserId(Authentication authentication) {
-        String email = authentication.getName();
-        return authService.getCurrentUserId(email);
+        return ResponseEntity.ok(paymentService.payForOrder(currentUser.id(authentication), orderId, paymentMethod));
     }
 }

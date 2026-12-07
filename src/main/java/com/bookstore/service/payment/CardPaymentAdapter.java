@@ -11,8 +11,8 @@ public class CardPaymentAdapter implements PaymentAdapter {
     private final CardPaymentGateway cardPaymentGateway;
 
     @Override
-    public String getPaymentMethod() {
-        return "CARD";
+    public PaymentMethod getPaymentMethod() {
+        return PaymentMethod.CARD;
     }
 
     @Override

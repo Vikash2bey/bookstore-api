@@ -37,7 +37,7 @@ registration or login. Cart, order and payment endpoints require a bearer token.
 | POST | `/api/orders` or `/api/orders/checkout` | Create an order from the cart |
 | GET | `/api/orders` | List the current user's orders |
 | GET | `/api/orders/{orderId}` | Get an order owned by the current user |
-| POST | `/api/orders/{orderId}/pay` | Pay an order; optional `paymentMethod`, default `CARD` |
+| POST | `/api/orders/{orderId}/pay` | Pay an order; optional `paymentMethod`, currently only `CARD` (default, case-insensitive) |
 
 Register with JSON `{"username":"Alice","email":"alice@example.com","password":"password123"}`.
 Login uses `{"email":"alice@example.com","password":"password123"}`. Both return
@@ -58,7 +58,13 @@ same user and key is returned on a sequential retry; concurrent submissions of
 the same key are **not** guaranteed to be deduplicated.
 
 Application and request-validation errors use JSON with `timestamp`, `status`,
-`code` and `message`. Typical statuses include 400 for invalid input, 404 for a
+`code` and `message`. Constraint validation responses additionally include an
+`errors` array of `{ "field": "...", "message": "..." }` entries, one per
+violation; `field` is null for errors that do not belong to a specific field.
+The top-level message is the first validation message. Malformed requests retain
+the same top-level structure without field details. Unexpected controller errors
+return a generic `INTERNAL_SERVER_ERROR` response without exception details.
+Typical statuses include 400 for invalid input, 404 for a
 missing resource, 409 for a duplicate registration, and 422 for insufficient
 stock. Authentication and authorization errors are handled by Spring Security.
 
@@ -68,12 +74,26 @@ Checkout deducts stock under database row locks, clears the cart and creates a
 `PENDING_PAYMENT` order. Its response includes `expiresAt`; timestamps are local
 server time. The order stores each item's unit price at checkout and calculates
 its total from those prices, so later catalog price changes do not alter the order.
+New orders default to `PENDING_PAYMENT` regardless of their construction path.
+Existing `CREATED` orders are not migrated automatically; review their stock
+reservations and payment history before deciding how to reconcile them.
 Stock is reserved for 15 minutes by default. A scheduled cleanup
 checks every minute, changes overdue orders to `EXPIRED`, and restores stock.
 Payment also checks the deadline immediately. Payment started before expiry may
-finish after it; expiration waits for that payment transaction. A failed payment
+finish after it; while it is in progress, expiration does not release the stock.
+Concurrent payment attempts to receive a conflict response. A rejected payment
 marks the order `FAILED` and restores stock. An expired or failed order cannot
 be paid, and retrying an already paid order does not charge it again.
+An unsupported payment method also fails the order and restores its stock.
+Payment service callers must not hold an existing transaction; the service
+rejects such calls rather than retaining their database locks during payment.
+
+An exception or application crash during payment can leave an order in
+`PAYMENT_IN_PROGRESS`, with `payment_started_at` recording when it began. Its
+outcome may be unknown, so it is not retried or expired automatically. Operators
+must check the provider's actual outcome and reconcile the order and stock
+manually; make sure the original attempt is no longer running first. There is
+currently no administrative reconciliation interface.
 
 Payment currently uses a simulated card gateway, not a real payment provider.
 For orders created before expiry timestamps were introduced, the deadline is

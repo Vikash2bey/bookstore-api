@@ -7,7 +7,6 @@ import com.bookstore.exception.ConflictException;
 import com.bookstore.exception.UnauthorizedException;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.service.impl.AuthServiceImpl;
-import com.bookstore.service.impl.UserDetailsServiceImpl;
 import com.bookstore.service.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
@@ -29,7 +29,7 @@ class AuthServiceImplTest {
     @Mock private UserRepository users;
     @Mock private PasswordEncoder passwords;
     @Mock private JwtService jwt;
-    @Mock private UserDetailsServiceImpl userDetails;
+    @Mock private UserDetailsService userDetails;
     private AuthServiceImpl service;
 
     @BeforeEach

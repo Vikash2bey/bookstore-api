@@ -3,8 +3,8 @@ package com.bookstore.controller;
 import com.bookstore.dto.AddCartItemRequest;
 import com.bookstore.dto.CartDto;
 import com.bookstore.dto.UpdateCartItemRequest;
-import com.bookstore.service.AuthService;
 import com.bookstore.service.CartService;
+import com.bookstore.service.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -21,35 +21,30 @@ import org.springframework.web.bind.annotation.*;
 public class CartController {
 
     private final CartService cartService;
-    private final AuthService authService;
+    private final CurrentUser currentUser;
 
     @GetMapping("/cart")
     public ResponseEntity<CartDto> getCart(Authentication authentication) {
-        return ResponseEntity.ok(cartService.getCart(currentUserId(authentication)));
+        return ResponseEntity.ok(cartService.getCart(currentUser.id(authentication)));
     }
 
     @PostMapping("/cart/items")
     public ResponseEntity<CartDto> addItem(@Valid @RequestBody AddCartItemRequest request,
                                            Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(cartService.addItem(currentUserId(authentication), request));
+                .body(cartService.addItem(currentUser.id(authentication), request));
     }
 
     @PutMapping("/cart/items/{bookId}")
     public ResponseEntity<CartDto> updateItem(@PathVariable @Positive Long bookId,
                                               @Valid @RequestBody UpdateCartItemRequest request,
                                               Authentication authentication) {
-        return ResponseEntity.ok(cartService.updateItem(currentUserId(authentication), bookId, request));
+        return ResponseEntity.ok(cartService.updateItem(currentUser.id(authentication), bookId, request));
     }
 
     @DeleteMapping("/cart/items/{bookId}")
     public ResponseEntity<CartDto> removeItem(@PathVariable @Positive Long bookId,
                                               Authentication authentication) {
-        return ResponseEntity.ok(cartService.removeItem(currentUserId(authentication), bookId));
-    }
-
-    private Long currentUserId(Authentication authentication) {
-        String email = authentication.getName();
-        return authService.getCurrentUserId(email);
+        return ResponseEntity.ok(cartService.removeItem(currentUser.id(authentication), bookId));
     }
 }

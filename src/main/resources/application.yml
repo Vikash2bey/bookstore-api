@@ -7,6 +7,7 @@ app:
     expiration-check-interval: ${ORDER_EXPIRATION_CHECK_INTERVAL:PT1M}
   security:
     jwt:
+      # Secret key for signing JWT tokens. In production, this should be a strong secret.
       secret: ${JWT_SECRET_KEY:bookstore-secret-key-dev}
       expiration-ms: 3600000 # 1 hour in milliseconds
   cors:

@@ -5,5 +5,6 @@ public enum OrderStatus {
     PAID,
     FAILED,
     PENDING_PAYMENT,
+    PAYMENT_IN_PROGRESS,
     EXPIRED
 }

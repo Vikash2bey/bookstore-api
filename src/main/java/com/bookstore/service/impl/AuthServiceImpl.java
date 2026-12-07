@@ -6,7 +6,6 @@ import com.bookstore.dto.auth.RegisterRequest;
 import com.bookstore.entity.Role;
 import com.bookstore.entity.User;
 import com.bookstore.exception.ConflictException;
-import com.bookstore.exception.ResourceNotFoundException;
 import com.bookstore.exception.UnauthorizedException;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.service.AuthService;
@@ -14,6 +13,7 @@ import com.bookstore.service.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +28,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final UserDetailsServiceImpl userDetailsService;
+    private final UserDetailsService userDetailsService;
 
     @Override
     @Transactional
@@ -72,8 +72,4 @@ public class AuthServiceImpl implements AuthService {
         return response;
     }
 
-    public Long getCurrentUserId(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found")).getId();
-    }
 }

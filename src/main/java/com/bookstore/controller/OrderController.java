@@ -1,8 +1,8 @@
 package com.bookstore.controller;
 
 import com.bookstore.dto.OrderDto;
-import com.bookstore.service.AuthService;
 import com.bookstore.service.OrderService;
+import com.bookstore.service.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -20,7 +20,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OrderController {
 
-    private final AuthService authService;
+    private final CurrentUser currentUser;
     private final OrderService orderService;
 
     @PostMapping({"", "/checkout"})
@@ -28,7 +28,7 @@ public class OrderController {
             @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 255) String idempotencyKey,
             Authentication authentication) {
 
-        Long userId = currentUserId(authentication);
+        Long userId = currentUser.id(authentication);
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(orderService.createOrder(userId, idempotencyKey));
@@ -36,16 +36,11 @@ public class OrderController {
 
     @GetMapping
     public ResponseEntity<List<OrderDto>> getOrders(Authentication authentication) {
-        return ResponseEntity.ok(orderService.getOrdersForUser(currentUserId(authentication)));
+        return ResponseEntity.ok(orderService.getOrdersForUser(currentUser.id(authentication)));
     }
 
     @GetMapping("/{orderId}")
     public ResponseEntity<OrderDto> getOrder(@PathVariable @Positive Long orderId, Authentication authentication) {
-        return ResponseEntity.ok(orderService.getOrder(currentUserId(authentication), orderId));
-    }
-
-    private Long currentUserId(Authentication authentication) {
-        String email = authentication.getName();
-        return authService.getCurrentUserId(email);
+        return ResponseEntity.ok(orderService.getOrder(currentUser.id(authentication), orderId));
     }
 }

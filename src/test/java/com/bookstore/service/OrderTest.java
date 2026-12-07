@@ -15,6 +15,29 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class OrderTest {
 
     @Test
+    void orderCreationPathsUsePendingPaymentByDefault() {
+        Order noArgs = new Order();
+        Order constructed = new Order(new User(), null, LocalDateTime.now().plusMinutes(15));
+        Order built = Order.builder().build();
+        Order explicitlyNull = Order.builder().status(null).build();
+
+        assertThat(noArgs.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(constructed.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(built.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        explicitlyNull.prePersist();
+        assertThat(explicitlyNull.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+    }
+
+    @Test
+    void persistenceCallbackPreservesAnExplicitStatus() {
+        Order order = Order.builder().status(OrderStatus.PAID).build();
+
+        order.prePersist();
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
+    }
+
+    @Test
     void addingItemsSnapshotsPricesAndCalculatesTotal() {
         Book first = new Book();
         first.setPrice(new BigDecimal("12.50"));
