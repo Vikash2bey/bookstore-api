@@ -79,9 +79,6 @@ class BookstoreApiIntegrationTest {
     private OrderRepository orderRepository;
 
     @Autowired
-    private OrderItemRepository orderItemRepository;
-
-    @Autowired
     private OrderService orderService;
 
     @Autowired
@@ -115,7 +112,6 @@ class BookstoreApiIntegrationTest {
                 .apply(SecurityMockMvcConfigurers.springSecurity())
                 .build();
 
-        orderItemRepository.deleteAll();
         orderRepository.deleteAll();
         cartRepository.deleteAll();
         userRepository.deleteAll();
