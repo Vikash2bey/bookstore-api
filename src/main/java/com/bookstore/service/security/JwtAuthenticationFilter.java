@@ -1,5 +1,6 @@
 package com.bookstore.service.security;
 
+import com.bookstore.exception.ApiErrorBody;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -13,6 +14,11 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.http.server.ServletServerHttpResponse;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -26,6 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private final JsonMapper jsonMapper;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -38,7 +45,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String token = authHeader.substring(7);
                 String email = jwtService.extractUsername(token);
 
-                if (StringUtils.hasText(email) && SecurityContextHolder.getContext().getAuthentication() == null) {
+                if (!StringUtils.hasText(email)) {
+                    rejectInvalidToken(response);
+                    return;
+                }
+                if (SecurityContextHolder.getContext().getAuthentication() == null) {
                     UserDetails userDetails = userDetailsService.loadUserByUsername(email);
                     if (jwtService.isTokenValid(token, userDetails)) {
                         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
@@ -48,16 +59,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         );
                         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(authentication);
+                    } else {
+                        rejectInvalidToken(response);
+                        return;
                     }
                 }
             } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
-                log.warn("Rejected invalid authentication token");
-                SecurityContextHolder.clearContext();
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid authentication token");
+                rejectInvalidToken(response);
                 return;
             }
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void rejectInvalidToken(HttpServletResponse response) throws IOException {
+        log.warn("Rejected invalid authentication token");
+        SecurityContextHolder.clearContext();
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        new JacksonJsonHttpMessageConverter(jsonMapper).write(
+                ApiErrorBody.create(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid authentication token"),
+                MediaType.APPLICATION_JSON,
+                new ServletServerHttpResponse(response));
     }
 }

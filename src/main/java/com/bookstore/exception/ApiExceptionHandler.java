@@ -22,9 +22,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,11 +32,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApiException(ApiException ex) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("timestamp", LocalDateTime.now());
-        body.put("status", ex.getStatus().value());
-        body.put("code", ex.getCode());
-        body.put("message", ex.getMessage());
+        Map<String, Object> body = ApiErrorBody.create(ex.getStatus(), ex.getCode(), ex.getMessage());
         return ResponseEntity.status(ex.getStatus()).body(body);
     }
 
@@ -94,11 +88,8 @@ public class ApiExceptionHandler {
 
     private ResponseEntity<Map<String, Object>> internalServerError(Exception ex) {
         log.error("Unexpected error while processing request", ex);
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("timestamp", LocalDateTime.now());
-        body.put("status", HttpStatus.INTERNAL_SERVER_ERROR.value());
-        body.put("code", "INTERNAL_SERVER_ERROR");
-        body.put("message", "An unexpected error occurred");
+        Map<String, Object> body = ApiErrorBody.create(
+                HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "An unexpected error occurred");
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
     }
 
@@ -112,11 +103,7 @@ public class ApiExceptionHandler {
     }
 
     private ResponseEntity<Map<String, Object>> validationError(String message, List<ValidationDetail> errors) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("timestamp", LocalDateTime.now());
-        body.put("status", HttpStatus.BAD_REQUEST.value());
-        body.put("code", "VALIDATION_ERROR");
-        body.put("message", message);
+        Map<String, Object> body = ApiErrorBody.create(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", message);
         if (errors != null) {
             body.put("errors", errors);
         }

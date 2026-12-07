@@ -14,6 +14,9 @@ import com.bookstore.service.order.OrderExpirationScheduler;
 import com.bookstore.service.order.OrderExpirationService;
 import com.bookstore.service.payment.CardPaymentGateway;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.bookstore.service.security.JwtService;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +34,10 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -95,6 +101,12 @@ class BookstoreApiIntegrationTest {
 
     @MockitoBean
     private CardPaymentGateway cardPaymentGateway;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @org.springframework.beans.factory.annotation.Value("${app.security.jwt.secret}")
+    private String jwtSecret;
 
     @BeforeEach
     void setUp() {
@@ -281,6 +293,39 @@ class BookstoreApiIntegrationTest {
         mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + auth.token()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void invalidBearerTokensReturnSafeJsonOnPublicAndProtectedRoutes() throws Exception {
+        var key = Keys.hmacShaKeyFor(MessageDigest.getInstance("SHA-256")
+                .digest(jwtSecret.getBytes(StandardCharsets.UTF_8)));
+        String expired = Jwts.builder().subject("user@example.com")
+                .expiration(new Date(System.currentTimeMillis() - 60000))
+                .signWith(key).compact();
+        String deletedUser = jwtService.generateToken(
+                org.springframework.security.core.userdetails.User.withUsername("deleted@example.com")
+                        .password("unused").authorities("ROLE_USER").build());
+        String noSubject = Jwts.builder().expiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(key).compact();
+
+        for (String token : java.util.List.of("invalid-token", "", expired, deletedUser, noSubject)) {
+            for (String path : java.util.List.of("/api/cart", "/api/books")) {
+                String body = mockMvc.perform(get(path).header("Authorization", "Bearer " + token))
+                        .andExpect(status().isUnauthorized())
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                                .contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                        .andExpect(jsonPath("$.timestamp").isNotEmpty())
+                        .andExpect(jsonPath("$.status").value(401))
+                        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                        .andExpect(jsonPath("$.message").value("Invalid authentication token"))
+                        .andReturn().getResponse().getContentAsString();
+                assertThat(objectMapper.readTree(body).size()).isEqualTo(4);
+                assertThat(body).doesNotContain("Exception", "stackTrace", "deleted@example.com");
+                if (!token.isEmpty()) {
+                    assertThat(body).doesNotContain(token);
+                }
+            }
+        }
     }
 
     @Test

@@ -64,6 +64,8 @@ violation; `field` is null for errors that do not belong to a specific field.
 The top-level message is the first validation message. Malformed requests retain
 the same top-level structure without field details. Unexpected controller errors
 return a generic `INTERNAL_SERVER_ERROR` response without exception details.
+Invalid bearer tokens return a JSON `UNAUTHORIZED` error with a generic message,
+including on otherwise public endpoints.
 Typical statuses include 400 for invalid input, 404 for a
 missing resource, 409 for a duplicate registration, and 422 for insufficient
 stock. Authentication and authorization errors are handled by Spring Security.
