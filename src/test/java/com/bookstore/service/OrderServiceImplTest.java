@@ -1,7 +1,11 @@
 package com.bookstore.service;
 
 import com.bookstore.dto.OrderDto;
-import com.bookstore.entity.*;
+import com.bookstore.entity.Book;
+import com.bookstore.entity.Cart;
+import com.bookstore.entity.CartItem;
+import com.bookstore.entity.Order;
+import com.bookstore.entity.User;
 import com.bookstore.exception.BadRequestException;
 import com.bookstore.exception.InsufficientStockException;
 import com.bookstore.mapper.OrderMapper;
@@ -22,7 +26,12 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrderServiceImplTest {
