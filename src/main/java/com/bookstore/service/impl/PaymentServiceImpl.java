@@ -19,7 +19,8 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentTransactionService paymentTransactions;
 
     @Override
-    @Transactional(propagation = Propagation.NEVER) // run in separate transaction for considering external payment gateway calls
+    // Reject an outer transaction so the gateway call cannot hold database locks.
+    @Transactional(propagation = Propagation.NEVER)
     public OrderDto payForOrder(Long userId, Long orderId, String paymentMethod) {
         PaymentStart start = paymentTransactions.start(userId, orderId, paymentMethod);
         if (start.alreadyPaid()) {

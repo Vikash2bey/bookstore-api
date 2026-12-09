@@ -1,20 +1,24 @@
 # Bookstore API
 
-A Java 21 and Spring Boot API for browsing books, managing a cart, and placing
-orders. Checkout reserves stock, and the development profile includes a
-simulated card payment gateway.
+A REST API for a small bookstore, built with Java 21 and Spring Boot. Customers
+can browse books, manage a cart, and place orders. Checkout reserves stock
+until payment is completed or the reservation expires.
 
 ## Get started
 
-You'll need Java 21 and Maven 3.6.3 or later. From the project directory, run:
+Install Java 21 and Maven 3.6.3 or later, then start the application from the
+project directory:
 
 ```powershell
 mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-The API starts at `http://localhost:8181`. The dev profile creates an in-memory
-H2 database and adds sample books; both are reset when the application stops.
-The [H2 console](http://localhost:8181/h2-console) uses the JDBC URL
+The API is available at `http://localhost:8181`. The dev profile uses an
+in-memory H2 database and loads a few sample books. Data is lost when the
+application stops.
+
+To inspect the database, open the
+[H2 console](http://localhost:8181/h2-console) and use the JDBC URL
 `jdbc:h2:mem:bookstoredb`, username `sa`, and an empty password.
 
 To build or run the tests:
@@ -26,10 +30,10 @@ mvn test
 
 ### JWT key for local development
 
-If `JWT_SECRET_KEY` is not set, the dev profile generates a temporary signing
-key at startup. Tokens signed with that key stop working after a restart. If
-the variable is set, its value takes precedence and must be a Base64-encoded
-key of at least 32 bytes.
+The dev profile generates a signing key at startup when `JWT_SECRET_KEY` is
+not set. Any tokens issued with that key stop working after a restart. If you
+set the variable, its value must be Base64-encoded and decode to at least 32
+bytes.
 
 If startup reports an invalid JWT key, you can remove the variable from your
 current PowerShell session and let the dev profile generate one:
@@ -38,7 +42,8 @@ current PowerShell session and let the dev profile generate one:
 Remove-Item Env:JWT_SECRET_KEY -ErrorAction SilentlyContinue
 ```
 
-Alternatively, generate a key to use for this session:
+Alternatively, generate a key and start the application from the same
+PowerShell session:
 
 ```powershell
 $key = New-Object byte[] 32
@@ -73,7 +78,7 @@ Invoke-RestMethod -Uri http://localhost:8181/api/books
 Invoke-RestMethod -Uri http://localhost:8181/api/cart -Headers $headers
 ```
 
-Registration returns HTTP 201. For an existing account, use
+Registration returns HTTP 201. If you already have an account, use
 `POST /api/auth/login` with `email` and `password` instead. Both responses
 include `token`, `tokenType`, `userId`, `email`, and `name`.
 
@@ -111,10 +116,10 @@ authentication and authorization failures.
 
 ## Orders and payments
 
-Checkout locks the relevant stock rows, deducts inventory, clears the cart, and
-creates a `PENDING_PAYMENT` order. Prices are captured at checkout, so later
-catalog changes do not affect the order total. The response includes
-`expiresAt`, expressed in the server's local time.
+At checkout, the API locks the relevant stock rows, deducts inventory, clears
+the cart, and creates a `PENDING_PAYMENT` order. It saves the current item
+prices, so later catalog changes do not affect the total. The response includes
+`expiresAt` in the server's local time.
 
 By default, stock is reserved for 15 minutes. A scheduled job checks every
 minute for overdue orders, marks them `EXPIRED`, and restores stock. Payment
@@ -128,12 +133,13 @@ paid order again does not charge it again. The payment service rejects callers
 that already hold a transaction so the provider call does not retain database
 locks.
 
-An exception or crash during payment can leave an order in
-`PAYMENT_IN_PROGRESS`. Its outcome may be unknown, so the application does not
-automatically retry or expire it. An operator must confirm that the original
-attempt has stopped, check the provider's outcome, and reconcile the order and
-stock manually. `payment_started_at` records when the attempt began; there is
-currently no administrative reconciliation interface.
+If an exception or crash interrupts a payment, the order may remain in
+`PAYMENT_IN_PROGRESS`. Because the provider's result may be unknown, the
+application will not retry or expire it automatically. An operator must first
+confirm that the original attempt has stopped, then check the provider's result
+and reconcile the order and stock manually. The `payment_started_at` field
+records when the attempt began. There is no administrative reconciliation
+interface yet.
 
 Existing `CREATED` orders are not migrated automatically. For older orders
 without an expiry timestamp, the deadline is their creation time plus the
@@ -154,12 +160,14 @@ are in `src/main/resources/application-dev.yml`.
 | `ORDER_RESERVATION_DURATION` | `PT15M` | Positive ISO-8601 duration, such as `PT30M` |
 | `ORDER_EXPIRATION_CHECK_INTERVAL` | `PT1M` | ISO-8601 cleanup interval, such as `PT30S` |
 
-Do not activate `dev` in production: it enables the H2 console, sample data,
-schema updates, and simulated payments. The default profile disables those
-features and requires an external database and JWT key. Before deployment,
-provide a pre-migrated schema, an appropriate database driver, and a real
-`CardPaymentGateway` implementation. The project does not currently include a
-production database driver or payment provider.
+The dev profile is intended for local use only. It enables the H2 console,
+sample data, schema updates, and simulated payments, so do not activate it in
+production. The default profile disables those features and requires an
+external database and JWT key.
+
+Before deploying, prepare the database schema and add a suitable database
+driver and a real `CardPaymentGateway` implementation. Neither a production
+database driver nor a real payment provider is included in this project.
 
 Use the same JWT key across application instances. Rotating it invalidates
 existing tokens, as does the change from the previous SHA-256-derived secret.

@@ -6,7 +6,7 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
   security:
     jwt:
-      # Use a temporary key from Spring Boot for local development with dev profile.
+      # Generate a temporary local key when JWT_SECRET_KEY is not set.
       secret: ${JWT_SECRET_KEY:${random.value}${random.value}}
       expiration-ms: 3600000 # 1 hour in milliseconds
 

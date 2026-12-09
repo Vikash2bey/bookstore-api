@@ -41,7 +41,6 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderDto createOrder(Long userId, String idempotencyKey) {
-
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             Order existing = orderRepository.findByUserIdAndIdempotencyKey(userId, idempotencyKey).orElse(null);
             if (existing != null) {
@@ -65,18 +64,18 @@ public class OrderServiceImpl implements OrderService {
                 .map(item -> item.getBook().getId())
                 .toList();
 
-        Map<Long, Book> locked = bookRepository.findAllByIdForUpdate(bookIds).stream()
+        Map<Long, Book> lockedBooks = bookRepository.findAllByIdForUpdate(bookIds).stream()
                 .collect(Collectors.toMap(Book::getId, Function.identity()));
 
         Order order = new Order(user, idempotencyKey, orderReservation.newExpiry());
         cart.getItems().forEach(item -> {
-            Book book = locked.get(item.getBook().getId());
+            Book book = lockedBooks.get(item.getBook().getId());
             if (book == null) {
                 throw new ResourceNotFoundException("Book not found: " + item.getBook().getId());
             }
             if (!book.hasStock(item.getQuantity())) {
-                throw new InsufficientStockException("Insufficient stock for book " + book.getTitle() + ". Requested: " + item.getQuantity() + ", Available: " + book.getStock());
-
+                throw new InsufficientStockException("Insufficient stock for book " + book.getTitle()
+                        + ". Requested: " + item.getQuantity() + ", Available: " + book.getStock());
             }
             book.reduceStock(item.getQuantity());
             order.addItem(book, item.getQuantity());
@@ -108,5 +107,4 @@ public class OrderServiceImpl implements OrderService {
         log.debug("Retrieved order {} for user {}", orderId, userId);
         return orderMapper.toDto(order);
     }
-
 }
