@@ -8,9 +8,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.util.Date;
 
 @Service
@@ -26,13 +24,19 @@ public class JwtService {
     }
 
     private SecretKey buildSecretKey(String secret) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] keyBytes = digest.digest(secret.getBytes(StandardCharsets.UTF_8));
-            return Keys.hmacShaKeyFor(keyBytes);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("Unable to initialize JWT secret key", e);
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalArgumentException("JWT_SECRET_KEY must be a Base64-encoded key of at least 32 bytes");
         }
+        byte[] keyBytes;
+        try {
+            keyBytes = Base64.getDecoder().decode(secret);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("JWT_SECRET_KEY must be a Base64-encoded key of at least 32 bytes", ex);
+        }
+        if (keyBytes.length < 32) {
+            throw new IllegalArgumentException("JWT_SECRET_KEY must be a Base64-encoded key of at least 32 bytes");
+        }
+        return Keys.hmacShaKeyFor(keyBytes);
     }
 
 

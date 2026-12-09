@@ -3,6 +3,7 @@ package com.bookstore;
 import com.bookstore.dto.AddCartItemRequest;
 import com.bookstore.dto.auth.AuthResponse;
 import com.bookstore.dto.auth.RegisterRequest;
+import com.bookstore.config.DataInitializer;
 import com.bookstore.entity.Book;
 import com.bookstore.entity.Cart;
 import com.bookstore.entity.CartItem;
@@ -31,9 +32,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -43,10 +46,9 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.Base64;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -69,13 +71,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
+        "app.security.jwt.secret=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
         "app.orders.reservation-duration=PT2M",
         "app.orders.expiration-check-interval=PT1H"
 })
+@ActiveProfiles("dev")
 class BookstoreApiIntegrationTest {
 
     @Autowired
     private WebApplicationContext context;
+
+    @Autowired
+    private Environment environment;
 
     private MockMvc mockMvc;
 
@@ -131,6 +138,16 @@ class BookstoreApiIntegrationTest {
         cartRepository.deleteAll();
         userRepository.deleteAll();
         bookRepository.deleteAll();
+    }
+
+    @Test
+    void devProfileEnablesLocalConfiguration() {
+        assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("update");
+        assertThat(environment.getProperty("spring.sql.init.mode")).isEqualTo("always");
+        assertThat(environment.getProperty("spring.h2.console.enabled", Boolean.class)).isTrue();
+        assertThat(environment.getProperty("spring.h2.console.settings.web-allow-others", Boolean.class)).isFalse();
+        assertThat(context.getBeansOfType(DataInitializer.class)).hasSize(1);
+        assertThat(context.containsBean("h2ConsoleServletRegistration")).isTrue();
     }
 
     @Test
@@ -308,8 +325,7 @@ class BookstoreApiIntegrationTest {
 
     @Test
     void invalidBearerTokensReturnSafeJsonOnPublicAndProtectedRoutes() throws Exception {
-        var key = Keys.hmacShaKeyFor(MessageDigest.getInstance("SHA-256")
-                .digest(jwtSecret.getBytes(StandardCharsets.UTF_8)));
+        var key = Keys.hmacShaKeyFor(Base64.getDecoder().decode(jwtSecret));
         String expired = Jwts.builder().subject("user@example.com")
                 .expiration(new Date(System.currentTimeMillis() - 60000))
                 .signWith(key).compact();

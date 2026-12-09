@@ -6,16 +6,50 @@ JWT authentication, MapStruct and Bean Validation.
 
 ## Run locally
 
-Requirements: Java 21 and Maven 3.8+, or the included Maven wrapper.
+Requirements: Java 21 and Maven 3.6.3 or later.
 
 ```powershell
-.\mvnw.cmd spring-boot:run
+mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-The default base URL is `http://localhost:8181`. The in-memory database is reset
+With the `dev` profile, the base URL is `http://localhost:8181`. The in-memory database is reset
 when the application stops. The H2 console is at `http://localhost:8181/h2-console`
 with JDBC URL `jdbc:h2:mem:bookstoredb`, username `sa`, and an empty password.
 Sample books are added when the database is empty.
+
+The default profile is not a local demo: it disables schema creation, SQL
+initialization, H2 console access, sample data and the simulated payment gateway.
+Provide `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, a pre-migrated
+schema and a real `CardPaymentGateway` implementation. The project includes no
+production database driver or payment gateway; add and configure them before
+deployment. Set `CORS_ALLOWED_ORIGINS` to a comma-separated list when browser
+access is required. Never activate `dev` in production.
+
+### JWT signing key
+
+The `dev` profile generates a temporary key if `JWT_SECRET_KEY` is unset; tokens
+signed with it become invalid on restart. An explicitly set `JWT_SECRET_KEY`
+takes precedence, even if it is invalid. If startup reports an invalid key,
+unset the variable for local development:
+
+```powershell
+Remove-Item Env:JWT_SECRET_KEY -ErrorAction SilentlyContinue
+```
+
+To supply a persistent local key, generate one and set it before starting:
+
+```powershell
+$key = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($key) } finally { $rng.Dispose() }
+$env:JWT_SECRET_KEY = [Convert]::ToBase64String($key)
+```
+
+Outside `dev`, `JWT_SECRET_KEY` is required and must be a Base64-encoded,
+cryptographically random key of at least 32 bytes. Inject it from a secret
+manager in production; never use the generated dev key there. All instances
+must share the same key, and rotation invalidates existing tokens. The change
+from the previous SHA-256-derived secret also invalidates existing tokens.
 
 ## API documentation
 
@@ -106,16 +140,18 @@ instances must use synchronized clocks and the same local time zone.
 |---|---|---|
 | `ORDER_RESERVATION_DURATION` | `PT15M` | Positive ISO-8601 duration, e.g. `PT30M` |
 | `ORDER_EXPIRATION_CHECK_INTERVAL` | `PT1M` | ISO-8601 cleanup interval, e.g. `PT30S` |
-| `JWT_SECRET_KEY` | Development-only value | JWT signing secret; set a strong secret outside local development |
+| `JWT_SECRET_KEY` | Generated in `dev`; otherwise required | Base64-encoded random key of at least 32 bytes |
+| `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` | Required outside `dev` | External database connection |
+| `CORS_ALLOWED_ORIGINS` | None outside `dev` | Comma-separated allowed browser origins |
 
-Other settings are in `src/main/resources/application.yml`. H2, the H2 console,
-the simulated gateway and the development JWT secret are intended for local
-development, not production.
+Other settings are in `src/main/resources/application.yml` and
+`src/main/resources/application-dev.yml`. Length checks do not prove key
+randomness; use a secure random generator.
 
 ## Tests
 
 ```powershell
-.\mvnw.cmd test
+mvn test
 ```
 
 Unit tests mock repositories and payment collaborators. Integration tests use

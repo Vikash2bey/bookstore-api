@@ -4,9 +4,13 @@ import com.bookstore.service.security.JwtAuthenticationFilter;
 import jakarta.servlet.Servlet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -27,10 +31,13 @@ import org.springframework.web.cors.CorsConfiguration;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    @Value("${app.cors.allowed-origins:http://localhost:3000}")
+    private final Environment environment;
+    @Value("${app.cors.allowed-origins:}")
     private String allowedOrigins;
 
     @Bean
+    @Profile("dev")
+    @ConditionalOnProperty(name = "spring.h2.console.enabled", havingValue = "true")
     public ServletRegistrationBean<Servlet> h2ConsoleServletRegistration() throws Exception {
         Class<?> servletClass = Class.forName("org.h2.server.web.JakartaWebServlet");
         Servlet servlet = (Servlet) servletClass.getDeclaredConstructor().newInstance();
@@ -39,31 +46,39 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        boolean h2ConsoleEnabled = environment.acceptsProfiles(Profiles.of("dev"))
+                && environment.getProperty("spring.h2.console.enabled", Boolean.class, false);
         http
                 .csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(
                                 "/api/auth/**",
                                 "/api/books/**",
-                                "/h2-console",
-                                "/h2-console/**",
                                 "/error",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/webjars/**"
-                        ).permitAll()
-                        .anyRequest().authenticated()
-                )
+                        ).permitAll();
+                    if (h2ConsoleEnabled) {
+                        auth.requestMatchers("/h2-console", "/h2-console/**").permitAll();
+                    }
+                    auth.anyRequest().authenticated();
+                })
                 .cors(cors -> cors.configurationSource(request -> {
                     var corsConfiguration = new CorsConfiguration();
-                    corsConfiguration.setAllowedOrigins(java.util.List.of(allowedOrigins));
+                    corsConfiguration.setAllowedOrigins(java.util.Arrays.stream(allowedOrigins.split(","))
+                            .map(String::trim).filter(origin -> !origin.isEmpty()).toList());
                     corsConfiguration.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
                     corsConfiguration.setAllowedHeaders(java.util.List.of("*"));
                     return corsConfiguration;
                 }))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
+                .headers(headers -> {
+                    if (h2ConsoleEnabled) {
+                        headers.frameOptions(frameOptions -> frameOptions.sameOrigin());
+                    }
+                })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
