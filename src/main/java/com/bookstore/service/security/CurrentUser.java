@@ -1,7 +1,7 @@
 package com.bookstore.service.security;
 
-import com.bookstore.exception.UnauthorizedException;
-import com.bookstore.exception.ResourceNotFoundException;
+import com.bookstore.common.exception.UnauthorizedException;
+import com.bookstore.common.exception.ResourceNotFoundException;
 import com.bookstore.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;

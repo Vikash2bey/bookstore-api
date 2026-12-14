@@ -1,7 +1,8 @@
 package com.bookstore.service;
 
 import com.bookstore.entity.Order;
-import com.bookstore.entity.OrderStatus;
+import com.bookstore.common.constants.OrderStatus;
+import com.bookstore.common.constants.PaymentStatus;
 import com.bookstore.service.order.OrderReservation;
 import com.bookstore.service.order.OrderStockRestorationService;
 import org.junit.jupiter.api.Test;
@@ -21,17 +22,18 @@ class OrderReservationTest {
 
     @Test
     void overduePendingOrderExpiresAndRestoresStock() {
-        Order order = order(OrderStatus.PENDING_PAYMENT, LocalDateTime.now().minusSeconds(1));
+        Order order = order(PaymentStatus.PENDING, LocalDateTime.now().minusSeconds(1));
 
         assertThat(reservation.expireIfDue(order)).isTrue();
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.EXPIRED);
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.EXPIRED);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(stock).restore(order);
     }
 
     @Test
     void unexpiredOrPaidOrdersDoNotRestoreStock() {
-        Order pending = order(OrderStatus.PENDING_PAYMENT, LocalDateTime.now().plusMinutes(1));
-        Order paid = order(OrderStatus.PAID, LocalDateTime.now().minusMinutes(1));
+        Order pending = order(PaymentStatus.PENDING, LocalDateTime.now().plusMinutes(1));
+        Order paid = order(PaymentStatus.PAID, LocalDateTime.now().minusMinutes(1));
 
         assertThat(reservation.expireIfDue(pending)).isFalse();
         assertThat(reservation.expireIfDue(paid)).isFalse();
@@ -40,7 +42,7 @@ class OrderReservationTest {
 
     @Test
     void legacyOrderUsesCreationTimeAndConfiguredDuration() {
-        Order order = order(OrderStatus.PENDING_PAYMENT, null);
+        Order order = order(PaymentStatus.PENDING, null);
         order.setCreatedAt(LocalDateTime.now().minusMinutes(16));
 
         assertThat(reservation.expireIfDue(order)).isTrue();
@@ -53,9 +55,9 @@ class OrderReservationTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    private Order order(OrderStatus status, LocalDateTime expiry) {
+    private Order order(PaymentStatus paymentStatus, LocalDateTime expiry) {
         Order order = new Order();
-        order.setStatus(status);
+        order.setPaymentStatus(paymentStatus);
         order.setExpiresAt(expiry);
         return order;
     }

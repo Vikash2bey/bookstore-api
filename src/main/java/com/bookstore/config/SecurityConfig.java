@@ -1,16 +1,10 @@
 package com.bookstore.config;
 
 import com.bookstore.service.security.JwtAuthenticationFilter;
-import jakarta.servlet.Servlet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -34,23 +28,11 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    private final Environment environment;
     @Value("${app.cors.allowed-origins:}")
     private String allowedOrigins;
 
     @Bean
-    @Profile("dev")
-    @ConditionalOnProperty(name = "spring.h2.console.enabled", havingValue = "true")
-    public ServletRegistrationBean<Servlet> h2ConsoleServletRegistration() throws Exception {
-        Class<?> servletClass = Class.forName("org.h2.server.web.JakartaWebServlet");
-        Servlet servlet = (Servlet) servletClass.getDeclaredConstructor().newInstance();
-        return new ServletRegistrationBean<>(servlet, "/h2-console/*");
-    }
-
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        boolean h2ConsoleEnabled = environment.acceptsProfiles(Profiles.of("dev"))
-                && environment.getProperty("spring.h2.console.enabled", Boolean.class, false);
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> {
@@ -63,9 +45,6 @@ public class SecurityConfig {
                             "/v3/api-docs/**",
                             "/webjars/**"
                     ).permitAll();
-                    if (h2ConsoleEnabled) {
-                        auth.requestMatchers("/h2-console", "/h2-console/**").permitAll();
-                    }
                     auth.anyRequest().authenticated();
                 })
                 .cors(cors -> cors.configurationSource(request -> {
@@ -80,9 +59,7 @@ public class SecurityConfig {
                 }))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(headers -> {
-                    if (h2ConsoleEnabled) {
-                        headers.frameOptions(frameOptions -> frameOptions.sameOrigin());
-                    }
+                    headers.frameOptions(frameOptions -> frameOptions.sameOrigin());
                 })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
@@ -95,7 +72,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) {
         return config.getAuthenticationManager();
     }
 }

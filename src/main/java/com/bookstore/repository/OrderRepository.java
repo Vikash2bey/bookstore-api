@@ -1,7 +1,7 @@
 package com.bookstore.repository;
 
 import com.bookstore.entity.Order;
-import com.bookstore.entity.OrderStatus;
+import com.bookstore.common.constants.PaymentStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,10 +26,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("SELECT o FROM Order o WHERE o.id = :id")
     Optional<Order> findByIdForUpdate(@Param("id") Long id);
 
-    @Query("SELECT o.id FROM Order o WHERE o.id > :afterId AND o.status = :status AND " +
+    @Query("SELECT o.id FROM Order o WHERE o.id > :afterId AND o.paymentStatus = :status AND " +
             "((o.expiresAt IS NOT NULL AND o.expiresAt <= :now) OR " +
             "(o.expiresAt IS NULL AND o.createdAt <= :legacyCutoff)) ORDER BY o.id")
-    List<Long> findExpiredOrderIds(@Param("status") OrderStatus status,
+    List<Long> findExpiredOrderIds(@Param("status") PaymentStatus status,
                                    @Param("now") LocalDateTime now,
                                    @Param("legacyCutoff") LocalDateTime legacyCutoff,
                                    @Param("afterId") Long afterId,

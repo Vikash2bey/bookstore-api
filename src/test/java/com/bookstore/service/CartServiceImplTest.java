@@ -6,8 +6,8 @@ import com.bookstore.entity.Book;
 import com.bookstore.entity.Cart;
 import com.bookstore.entity.CartItem;
 import com.bookstore.entity.User;
-import com.bookstore.exception.BadRequestException;
-import com.bookstore.exception.ResourceNotFoundException;
+import com.bookstore.common.exception.BadRequestException;
+import com.bookstore.common.exception.ResourceNotFoundException;
 import com.bookstore.mapper.CartMapper;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CartRepository;
@@ -55,9 +55,9 @@ class CartServiceImplTest {
         item.setBook(book);
         item.setQuantity(2);
         cart.getItems().add(item);
-        when(users.findById(1L)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(books.findById(2L)).thenReturn(Optional.of(book));
-        when(carts.findByUserId(1L)).thenReturn(Optional.of(cart));
+        when(carts.findByUserIdForUpdate(1L)).thenReturn(Optional.of(cart));
 
         service.addItem(1L, new AddCartItemRequest(2L, 3));
 
@@ -71,7 +71,7 @@ class CartServiceImplTest {
         User user = new User();
         Book book = new Book();
         book.setActive(false);
-        when(users.findById(1L)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(books.findById(2L)).thenReturn(Optional.of(book));
 
         assertThatThrownBy(() -> service.addItem(1L, new AddCartItemRequest(2L, 1)))
@@ -91,9 +91,9 @@ class CartServiceImplTest {
         item.setBook(book);
         item.setQuantity(Integer.MAX_VALUE);
         cart.getItems().add(item);
-        when(users.findById(1L)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(books.findById(2L)).thenReturn(Optional.of(book));
-        when(carts.findByUserId(1L)).thenReturn(Optional.of(cart));
+        when(carts.findByUserIdForUpdate(1L)).thenReturn(Optional.of(cart));
 
         assertThatThrownBy(() -> service.addItem(1L, new AddCartItemRequest(2L, 1)))
                 .isInstanceOf(BadRequestException.class);
@@ -103,7 +103,10 @@ class CartServiceImplTest {
 
     @Test
     void updatingMissingItemReturnsNotFound() {
-        when(carts.findByUserId(1L)).thenReturn(Optional.of(new Cart()));
+        User user = new User();
+        user.setId(1L);
+        when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
+        when(carts.findByUserIdForUpdate(1L)).thenReturn(Optional.of(new Cart()));
 
         assertThatThrownBy(() -> service.updateItem(1L, 2L, new UpdateCartItemRequest(1)))
                 .isInstanceOf(ResourceNotFoundException.class);

@@ -1,9 +1,9 @@
 package com.bookstore.service;
 
-import com.bookstore.exception.BadRequestException;
-import com.bookstore.service.payment.PaymentAdapter;
-import com.bookstore.service.payment.PaymentAdapterFactory;
-import com.bookstore.service.payment.PaymentMethod;
+import com.bookstore.common.exception.BadRequestException;
+import com.bookstore.service.payment.PaymentGateway;
+import com.bookstore.service.payment.PaymentGatewayFactory;
+import com.bookstore.common.constants.PaymentMethod;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -13,33 +13,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class PaymentAdapterFactoryTest {
+class PaymentGatewayFactoryTest {
 
     @Test
     void selectsAdapterByMethod() {
-        PaymentAdapter adapter = mock(PaymentAdapter.class);
+        PaymentGateway adapter = mock(PaymentGateway.class);
         when(adapter.getPaymentMethod()).thenReturn(PaymentMethod.CARD);
-        PaymentAdapterFactory factory = new PaymentAdapterFactory(List.of(adapter));
+        PaymentGatewayFactory factory = new PaymentGatewayFactory(List.of(adapter));
 
-        assertThat(factory.getAdapter(PaymentMethod.CARD)).isSameAs(adapter);
+        assertThat(factory.getGateway(PaymentMethod.CARD)).isSameAs(adapter);
     }
 
     @Test
     void unsupportedMethodIsRejected() {
-        PaymentAdapterFactory factory = new PaymentAdapterFactory(List.of());
+        PaymentGatewayFactory factory = new PaymentGatewayFactory(List.of());
 
-        assertThatThrownBy(() -> factory.getAdapter(PaymentMethod.CARD))
+        assertThatThrownBy(() -> factory.getGateway(PaymentMethod.CARD))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("Unsupported");
     }
 
     @Test
     void rejectsDuplicateAdapters() {
-        PaymentAdapter first = mock(PaymentAdapter.class);
-        PaymentAdapter second = mock(PaymentAdapter.class);
+        PaymentGateway first = mock(PaymentGateway.class);
+        PaymentGateway second = mock(PaymentGateway.class);
         when(first.getPaymentMethod()).thenReturn(PaymentMethod.CARD);
         when(second.getPaymentMethod()).thenReturn(PaymentMethod.CARD);
 
-        assertThatThrownBy(() -> new PaymentAdapterFactory(List.of(first, second)))
+        assertThatThrownBy(() -> new PaymentGatewayFactory(List.of(first, second)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("CARD");
     }
 

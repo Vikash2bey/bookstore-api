@@ -1,6 +1,6 @@
 package com.bookstore.service.security;
 
-import com.bookstore.exception.ApiErrorBody;
+import com.bookstore.common.response.ApiResponse;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -14,7 +14,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpResponse;
@@ -78,7 +77,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         SecurityContextHolder.clearContext();
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         new JacksonJsonHttpMessageConverter(jsonMapper).write(
-                ApiErrorBody.create(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid authentication token"),
+                ApiResponse.failure("Invalid authentication token", null),
                 MediaType.APPLICATION_JSON,
                 new ServletServerHttpResponse(response));
     }

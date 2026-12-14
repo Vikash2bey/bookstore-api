@@ -16,7 +16,8 @@ public interface OrderMapper {
     OrderDto toDto(Order order);
 
     @Mapping(target = "bookId", source = "book.id")
-    @Mapping(target = "title", source = "book.title")
+    @Mapping(target = "title", source = "bookTitle")
+    @Mapping(target = "author", source = "bookAuthor")
     @Mapping(target = "quantity", source = "quantity")
     @Mapping(target = "unitPrice", source = "unitPrice")
     @Mapping(target = "lineTotal", source = "lineTotal")

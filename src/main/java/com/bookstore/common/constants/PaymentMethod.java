@@ -1,6 +1,6 @@
-package com.bookstore.service.payment;
+package com.bookstore.common.constants;
 
-import com.bookstore.exception.BadRequestException;
+import com.bookstore.common.exception.BadRequestException;
 
 import java.util.Locale;
 

@@ -3,6 +3,7 @@ package com.bookstore.controller;
 import com.bookstore.dto.AddCartItemRequest;
 import com.bookstore.dto.CartDto;
 import com.bookstore.dto.UpdateCartItemRequest;
+import com.bookstore.common.response.ApiResponse;
 import com.bookstore.service.CartService;
 import com.bookstore.service.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -31,27 +32,31 @@ public class CartController {
     private final CurrentUser currentUser;
 
     @GetMapping("/cart")
-    public ResponseEntity<CartDto> getCart(Authentication authentication) {
-        return ResponseEntity.ok(cartService.getCart(currentUser.id(authentication)));
+    public ApiResponse<CartDto> getCart(Authentication authentication) {
+        return ApiResponse.success("Cart retrieved successfully",
+                cartService.getCart(currentUser.id(authentication)));
     }
 
     @PostMapping("/cart/items")
-    public ResponseEntity<CartDto> addItem(@Valid @RequestBody AddCartItemRequest request,
-                                           Authentication authentication) {
+    public ResponseEntity<ApiResponse<CartDto>> addItem(@Valid @RequestBody AddCartItemRequest request,
+                                                        Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(cartService.addItem(currentUser.id(authentication), request));
+                .body(ApiResponse.success("Cart item added successfully",
+                        cartService.addItem(currentUser.id(authentication), request)));
     }
 
     @PutMapping("/cart/items/{bookId}")
-    public ResponseEntity<CartDto> updateItem(@PathVariable @Positive Long bookId,
-                                              @Valid @RequestBody UpdateCartItemRequest request,
-                                              Authentication authentication) {
-        return ResponseEntity.ok(cartService.updateItem(currentUser.id(authentication), bookId, request));
+    public ApiResponse<CartDto> updateItem(@PathVariable @Positive Long bookId,
+                                           @Valid @RequestBody UpdateCartItemRequest request,
+                                           Authentication authentication) {
+        return ApiResponse.success("Cart item updated successfully",
+                cartService.updateItem(currentUser.id(authentication), bookId, request));
     }
 
     @DeleteMapping("/cart/items/{bookId}")
-    public ResponseEntity<CartDto> removeItem(@PathVariable @Positive Long bookId,
-                                              Authentication authentication) {
-        return ResponseEntity.ok(cartService.removeItem(currentUser.id(authentication), bookId));
+    public ApiResponse<CartDto> removeItem(@PathVariable @Positive Long bookId,
+                                           Authentication authentication) {
+        return ApiResponse.success("Cart item removed successfully",
+                cartService.removeItem(currentUser.id(authentication), bookId));
     }
 }

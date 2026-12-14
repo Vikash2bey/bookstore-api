@@ -1,6 +1,6 @@
 package com.bookstore.service.order;
 
-import com.bookstore.entity.OrderStatus;
+import com.bookstore.common.constants.PaymentStatus;
 import com.bookstore.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +26,7 @@ public class OrderExpirationScheduler {
         long afterId = 0;
         List<Long> orderIds;
         do {
-            orderIds = orderRepository.findExpiredOrderIds(OrderStatus.PENDING_PAYMENT, now,
+            orderIds = orderRepository.findExpiredOrderIds(PaymentStatus.PENDING, now,
                     orderReservation.legacyCutoff(now), afterId, PageRequest.of(0, 100));
             for (Long orderId : orderIds) {
                 try {

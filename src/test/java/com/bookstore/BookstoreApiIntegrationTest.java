@@ -3,26 +3,28 @@ package com.bookstore;
 import com.bookstore.dto.AddCartItemRequest;
 import com.bookstore.dto.auth.AuthResponse;
 import com.bookstore.dto.auth.RegisterRequest;
-import com.bookstore.config.DataInitializer;
 import com.bookstore.entity.Book;
 import com.bookstore.entity.Cart;
 import com.bookstore.entity.CartItem;
 import com.bookstore.entity.Order;
-import com.bookstore.entity.OrderStatus;
-import com.bookstore.entity.Role;
+import com.bookstore.common.constants.OrderStatus;
+import com.bookstore.common.constants.PaymentStatus;
+import com.bookstore.common.constants.Role;
 import com.bookstore.entity.User;
-import com.bookstore.exception.BadRequestException;
-import com.bookstore.exception.ConflictException;
-import com.bookstore.exception.InsufficientStockException;
+import com.bookstore.common.exception.BadRequestException;
+import com.bookstore.common.exception.ConflictException;
+import com.bookstore.common.exception.InsufficientStockException;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CartRepository;
 import com.bookstore.repository.OrderRepository;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.service.OrderService;
+import com.bookstore.service.CartService;
 import com.bookstore.service.PaymentService;
 import com.bookstore.service.order.OrderExpirationScheduler;
 import com.bookstore.service.order.OrderExpirationService;
-import com.bookstore.service.payment.CardPaymentGateway;
+import com.bookstore.service.payment.provider.CardPaymentGateway;
+import com.bookstore.service.payment.PaymentResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.bookstore.service.security.JwtService;
 import io.jsonwebtoken.Jwts;
@@ -49,6 +51,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -104,6 +107,9 @@ class BookstoreApiIntegrationTest {
     private OrderService orderService;
 
     @Autowired
+    private CartService cartService;
+
+    @Autowired
     private PaymentService paymentService;
 
     @Autowired
@@ -129,7 +135,8 @@ class BookstoreApiIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        when(cardPaymentGateway.charge(any(), any())).thenReturn(true);
+        when(cardPaymentGateway.charge(any()))
+                .thenReturn(new PaymentResult(true, "Payment successful", "simulated-transaction"));
         this.mockMvc = MockMvcBuilders.webAppContextSetup(context)
                 .apply(SecurityMockMvcConfigurers.springSecurity())
                 .build();
@@ -141,27 +148,21 @@ class BookstoreApiIntegrationTest {
     }
 
     @Test
-    void devProfileEnablesLocalConfiguration() {
-        assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("update");
-        assertThat(environment.getProperty("spring.sql.init.mode")).isEqualTo("always");
-        assertThat(environment.getProperty("spring.h2.console.enabled", Boolean.class)).isTrue();
-        assertThat(environment.getProperty("spring.h2.console.settings.web-allow-others", Boolean.class)).isFalse();
-        assertThat(context.getBeansOfType(DataInitializer.class)).hasSize(1);
-        assertThat(context.containsBean("h2ConsoleServletRegistration")).isTrue();
-    }
-
-    @Test
-    void persistedOrdersDefaultToPendingPaymentAndKeepExplicitStatus() {
+    void persistedOrdersDefaultToPlacedAndPendingPaymentAndKeepExplicitStatuses() {
         User user = userRepository.save(createUser("defaults@example.com", "Default Status User"));
         Order defaultOrder = Order.builder().user(user).totalAmount(BigDecimal.ZERO).status(null).build();
-        Order paidOrder = Order.builder().user(user).totalAmount(BigDecimal.ZERO).status(OrderStatus.PAID).build();
+        Order paidOrder = Order.builder().user(user).totalAmount(BigDecimal.ZERO)
+                .status(OrderStatus.CONFIRMED).paymentStatus(PaymentStatus.PAID).build();
 
         Long defaultId = orderRepository.saveAndFlush(defaultOrder).getId();
         Long paidId = orderRepository.saveAndFlush(paidOrder).getId();
 
         assertThat(orderRepository.findById(defaultId).orElseThrow().getStatus())
-                .isEqualTo(OrderStatus.PENDING_PAYMENT);
-        assertThat(orderRepository.findById(paidId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
+                .isEqualTo(OrderStatus.PLACED);
+        assertThat(orderRepository.findById(defaultId).orElseThrow().getPaymentStatus())
+                .isEqualTo(PaymentStatus.PENDING);
+        assertThat(orderRepository.findById(paidId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(orderRepository.findById(paidId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
     }
 
     @Test
@@ -173,7 +174,8 @@ class BookstoreApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerJson))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.email").value("alice@example.com"));
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.email").value("alice@example.com"));
 
         mockMvc.perform(get("/api/books"))
                 .andExpect(status().isOk());
@@ -187,27 +189,27 @@ class BookstoreApiIntegrationTest {
                                 new RegisterRequest("Valid User", "validation@example.com", "password123"))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        String token = objectMapper.readValue(response, AuthResponse.class).token();
+        String token = objectMapper.readValue(objectMapper.readTree(response).path("data").toString(), AuthResponse.class).token();
 
         mockMvc.perform(post("/api/cart/items").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"bookId\":-1,\"quantity\":1}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.success").value(false));
         mockMvc.perform(put("/api/cart/items/{bookId}", 0).header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.success").value(false));
         mockMvc.perform(get("/api/orders/not-a-number").header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.success").value(false));
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.success").value(false));
         mockMvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "x".repeat(256)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.success").value(false));
     }
 
     @Test
@@ -216,57 +218,52 @@ class BookstoreApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"A\",\"email\":\"invalid\",\"password\":\"123\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
-        var registerErrors = objectMapper.readTree(registerResponse).path("errors");
-        assertThat(registerErrors).hasSize(3);
-        assertThat(registerErrors.findValuesAsText("field"))
-                .containsExactlyInAnyOrder("username", "email", "password");
-        assertThat(registerErrors.findValuesAsText("message"))
-                .containsExactlyInAnyOrder("Name must be between 2 and 80 characters",
-                        "Email should be valid", "Password must have at least 6 characters");
+        var registerErrors = objectMapper.readTree(registerResponse).path("data");
+        assertThat(registerErrors.path("username").asText())
+                .isEqualTo("Name must be between 2 and 80 characters");
+        assertThat(registerErrors.path("email").asText()).isEqualTo("Email should be valid");
+        assertThat(registerErrors.path("password").asText())
+                .isEqualTo("Password must have at least 6 characters");
 
         String response = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Valid User", "errors@example.com", "password123"))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String token = objectMapper.readValue(response, AuthResponse.class).token();
+        String token = objectMapper.readValue(objectMapper.readTree(response).path("data").toString(), AuthResponse.class).token();
 
         String methodResponse = mockMvc.perform(put("/api/cart/items/{bookId}", 0)
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":0}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.success").value(false))
                 .andReturn().getResponse().getContentAsString();
-        var methodErrors = objectMapper.readTree(methodResponse).path("errors");
-        assertThat(methodErrors).hasSize(2);
-        assertThat(methodErrors.findValuesAsText("field")).containsExactlyInAnyOrder("bookId", "quantity");
-        assertThat(methodErrors.findValuesAsText("message"))
-                .containsExactlyInAnyOrder("must be greater than 0", "Quantity must be at least 1");
+        assertThat(objectMapper.readTree(methodResponse).path("message").asText())
+                .isEqualTo("Request validation failed");
 
         mockMvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "x".repeat(256)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("Idempotency-Key"));
+                .andExpect(jsonPath("$.success").value(false));
 
         String multipleErrors = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"\",\"password\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andReturn().getResponse().getContentAsString();
-        var loginErrors = objectMapper.readTree(multipleErrors).path("errors");
-        assertThat(loginErrors.findValuesAsText("field")).containsExactlyInAnyOrder("email", "password");
-        assertThat(loginErrors.findValuesAsText("message"))
-                .containsExactlyInAnyOrder("Email is required", "Password is required");
+        var loginErrors = objectMapper.readTree(multipleErrors).path("data");
+        assertThat(loginErrors.path("email").asText()).isEqualTo("Email is required");
+        assertThat(loginErrors.path("password").asText()).isEqualTo("Password is required");
 
         String malformed = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Malformed request"))
+                .andExpect(jsonPath("$.message").value("Request body is missing or malformed"))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(objectMapper.readTree(malformed).has("errors")).isFalse();
+        assertThat(objectMapper.readTree(malformed).path("success").asBoolean()).isFalse();
     }
 
     @Test
@@ -276,30 +273,26 @@ class BookstoreApiIntegrationTest {
     }
 
     @Test
-    void unexpectedPaymentErrorsReturnSafeInternalServerError() throws Exception {
+    void unexpectedPaymentErrorsPropagateWithoutGenericExceptionHandler() throws Exception {
         String response = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Payment User", "error-payment@example.com", "password123"))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        AuthResponse auth = objectMapper.readValue(response, AuthResponse.class);
+        AuthResponse auth = objectMapper.readValue(objectMapper.readTree(response).path("data").toString(), AuthResponse.class);
         User user = userRepository.findById(auth.userId()).orElseThrow();
         Long orderId = createOrderForBook(user, createReservationBook());
-        when(cardPaymentGateway.charge(any(), any()))
+        when(cardPaymentGateway.charge(any()))
                 .thenThrow(new IllegalStateException("sensitive provider details"));
 
-        String errorResponse = mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
-                        .header("Authorization", "Bearer " + auth.token()))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.timestamp").exists())
-                .andExpect(jsonPath("$.status").value(500))
-                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
-                .andExpect(jsonPath("$.message").value("An unexpected error occurred"))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(objectMapper.readTree(errorResponse).size()).isEqualTo(4);
-        assertThat(errorResponse).doesNotContain("sensitive provider details", "IllegalStateException", "stackTrace");
+        assertThatThrownBy(() -> mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
+                        .header("Authorization", "Bearer " + auth.token())))
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("sensitive provider details");
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus())
-                .isEqualTo(OrderStatus.PAYMENT_IN_PROGRESS);
+                .isEqualTo(OrderStatus.CANCELLED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus())
+                .isEqualTo(PaymentStatus.FAILED);
     }
 
     @Test
@@ -313,10 +306,10 @@ class BookstoreApiIntegrationTest {
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Security User", "security-error@example.com", "password123"))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        AuthResponse auth = objectMapper.readValue(response, AuthResponse.class);
+        AuthResponse auth = objectMapper.readValue(objectMapper.readTree(response).path("data").toString(), AuthResponse.class);
         User user = userRepository.findById(auth.userId()).orElseThrow();
         Long orderId = createOrderForBook(user, createReservationBook());
-        when(cardPaymentGateway.charge(any(), any())).thenThrow(new AccessDeniedException("Denied"));
+        when(cardPaymentGateway.charge(any())).thenThrow(new AccessDeniedException("Denied"));
 
         mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + auth.token()))
@@ -342,8 +335,7 @@ class BookstoreApiIntegrationTest {
                         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
                                 .contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                         .andExpect(jsonPath("$.timestamp").isNotEmpty())
-                        .andExpect(jsonPath("$.status").value(401))
-                        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                        .andExpect(jsonPath("$.success").value(false))
                         .andExpect(jsonPath("$.message").value("Invalid authentication token"))
                         .andReturn().getResponse().getContentAsString();
                 assertThat(objectMapper.readTree(body).size()).isEqualTo(4);
@@ -398,7 +390,7 @@ class BookstoreApiIntegrationTest {
                 .getResponse()
                 .getContentAsString();
 
-        AuthResponse authResponse = objectMapper.readValue(registerResponse, AuthResponse.class);
+        AuthResponse authResponse = objectMapper.readValue(objectMapper.readTree(registerResponse).path("data").toString(), AuthResponse.class);
         String token = authResponse.token();
 
         AddCartItemRequest addCartItemRequest = new AddCartItemRequest(book.getId(), 2);
@@ -408,28 +400,32 @@ class BookstoreApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(addCartItemRequest)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.items[0].bookId").value(book.getId().intValue()))
-                .andExpect(jsonPath("$.items[0].quantity").value(2));
+                .andExpect(jsonPath("$.data.items[0].bookId").value(book.getId().intValue()))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(2));
 
         String orderResponse = mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "order-1"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.totalAmount").value(57.98))
-                .andExpect(jsonPath("$.expiresAt").exists())
+                .andExpect(jsonPath("$.data.totalAmount").value(57.98))
+                .andExpect(jsonPath("$.data.expiresAt").exists())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
 
-        long orderId = objectMapper.readTree(orderResponse).path("orderId").asLong();
+        long orderId = objectMapper.readTree(orderResponse).path("data").path("orderId").asLong();
         Book updatedBook = bookRepository.findById(book.getId()).orElseThrow();
         updatedBook.setPrice(new BigDecimal("99.00"));
+        updatedBook.setTitle("Updated Java");
+        updatedBook.setAuthor("Another Author");
         bookRepository.save(updatedBook);
         mockMvc.perform(get("/api/orders/{orderId}", orderId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].unitPrice").value(28.99))
-                .andExpect(jsonPath("$.totalAmount").value(57.98));
+                .andExpect(jsonPath("$.data.items[0].unitPrice").value(28.99))
+                .andExpect(jsonPath("$.data.items[0].title").value("Effective Java"))
+                .andExpect(jsonPath("$.data.items[0].author").value("Joshua Bloch"))
+                .andExpect(jsonPath("$.data.totalAmount").value(57.98));
 
         String otherUserResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -439,11 +435,11 @@ class BookstoreApiIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        String otherToken = objectMapper.readValue(otherUserResponse, AuthResponse.class).token();
+        String otherToken = objectMapper.readValue(objectMapper.readTree(otherUserResponse).path("data").toString(), AuthResponse.class).token();
         mockMvc.perform(get("/api/cart")
                         .header("Authorization", "Bearer " + otherToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items").isEmpty());
+                .andExpect(jsonPath("$.data.items").isEmpty());
         mockMvc.perform(get("/api/orders/{orderId}", orderId)
                         .header("Authorization", "Bearer " + otherToken))
                 .andExpect(status().isNotFound());
@@ -455,12 +451,39 @@ class BookstoreApiIntegrationTest {
                         .header("Authorization", "Bearer " + token)
                         .param("paymentMethod", " card "))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PAID"));
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.data.paymentStatus").value("PAID"));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'PAYMENTS'",
+                Integer.class)).isZero();
 
         mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PAID"));
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.data.paymentStatus").value("PAID"));
+    }
+
+    @Test
+    void auditedEntitiesSetAndUpdateTimestamps() throws Exception {
+        Book book = bookRepository.saveAndFlush(Book.builder()
+                .title("Audited Book")
+                .author("Tester")
+                .price(new BigDecimal("10.00"))
+                .stock(3)
+                .active(true)
+                .build());
+        LocalDateTime createdAt = book.getCreatedAt();
+        LocalDateTime originalUpdatedAt = book.getUpdatedAt();
+        assertThat(createdAt).isNotNull();
+        assertThat(originalUpdatedAt).isNotNull();
+
+        Thread.sleep(2);
+        book.setPrice(new BigDecimal("11.00"));
+        Book updated = bookRepository.saveAndFlush(book);
+
+        assertThat(updated.getCreatedAt()).isEqualTo(createdAt);
+        assertThat(updated.getUpdatedAt()).isAfter(originalUpdatedAt);
     }
 
     @Test
@@ -519,6 +542,102 @@ class BookstoreApiIntegrationTest {
     }
 
     @Test
+    void simultaneousCheckoutsForOneCartCreateOnlyOneOrderWithoutIdempotencyKey() throws Exception {
+        Book book = bookRepository.save(Book.builder()
+                .title("Checkout Race")
+                .author("Tester")
+                .price(new BigDecimal("15.00"))
+                .stock(10)
+                .active(true)
+                .build());
+        User user = userRepository.save(createUser("checkout-race@example.com", "Checkout Race User"));
+        Cart cart = new Cart();
+        cart.setUser(user);
+        cart.getItems().add(createCartItem(cart, book, 1));
+        cartRepository.save(cart);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Boolean> first = executor.submit(() -> {
+                start.await();
+                try {
+                    orderService.createOrder(user.getId(), null);
+                    return true;
+                } catch (BadRequestException expected) {
+                    return false;
+                }
+            });
+            Future<Boolean> second = executor.submit(() -> {
+                start.await();
+                try {
+                    orderService.createOrder(user.getId(), null);
+                    return true;
+                } catch (BadRequestException expected) {
+                    return false;
+                }
+            });
+
+            start.countDown();
+            assertThat(List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId())).hasSize(1);
+        assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(9);
+        Integer remainingItems = transactionTemplate.execute(status ->
+                cartRepository.findByUserId(user.getId()).orElseThrow().getItems().size());
+        assertThat(remainingItems).isZero();
+    }
+
+    @Test
+    void simultaneousFirstCartUpdatesCreateOneCartAndKeepBothItems() throws Exception {
+        Book firstBook = bookRepository.save(Book.builder()
+                .title("First Cart Item")
+                .author("Tester")
+                .price(new BigDecimal("10.00"))
+                .stock(5)
+                .active(true)
+                .build());
+        Book secondBook = bookRepository.save(Book.builder()
+                .title("Second Cart Item")
+                .author("Tester")
+                .price(new BigDecimal("12.00"))
+                .stock(5)
+                .active(true)
+                .build());
+        User user = userRepository.save(createUser("cart-race@example.com", "Cart Race User"));
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<?> first = executor.submit(() -> {
+                start.await();
+                cartService.addItem(user.getId(), new AddCartItemRequest(firstBook.getId(), 1));
+                return null;
+            });
+            Future<?> second = executor.submit(() -> {
+                start.await();
+                cartService.addItem(user.getId(), new AddCartItemRequest(secondBook.getId(), 1));
+                return null;
+            });
+
+            start.countDown();
+            first.get(30, TimeUnit.SECONDS);
+            second.get(30, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        Integer itemCount = transactionTemplate.execute(status ->
+                cartRepository.findByUserId(user.getId()).orElseThrow().getItems().size());
+        assertThat(itemCount).isEqualTo(2);
+        assertThat(cartRepository.findAll()).hasSize(1);
+    }
+
+    @Test
     void insufficientStockRollsBackAllInventoryChangesAndRetainsCart() {
         Book available = bookRepository.save(Book.builder().title("Available").author("Tester")
                 .price(new BigDecimal("10.00")).stock(2).active(true).build());
@@ -559,7 +678,7 @@ class BookstoreApiIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        String token = objectMapper.readValue(registerResponse, AuthResponse.class).token();
+        String token = objectMapper.readValue(objectMapper.readTree(registerResponse).path("data").toString(), AuthResponse.class).token();
         User user = userRepository.findByEmail("payment@example.com").orElseThrow();
         Cart cart = new Cart();
         cart.setUser(user);
@@ -569,13 +688,16 @@ class BookstoreApiIntegrationTest {
         Long orderId = orderService.createOrder(user.getId(), UUID.randomUUID().toString()).orderId();
         assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(1);
 
+        when(cardPaymentGateway.charge(any()))
+                .thenReturn(new PaymentResult(false, "Payment rejected", null));
         mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + token)
-                        .param("paymentMethod", "WIRE"))
+                        .param("paymentMethod", "CARD"))
                 .andExpect(status().isBadRequest());
 
         Order failedOrder = orderRepository.findById(orderId).orElseThrow();
-        assertThat(failedOrder.getStatus()).isEqualTo(OrderStatus.FAILED);
+        assertThat(failedOrder.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(failedOrder.getPaymentStatus()).isEqualTo(PaymentStatus.FAILED);
         assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(2);
         assertThatThrownBy(() -> paymentService.payForOrder(user.getId(), orderId, "CARD"))
                 .isInstanceOf(BadRequestException.class);
@@ -601,9 +723,12 @@ class BookstoreApiIntegrationTest {
         orderExpirationScheduler.expireOrders();
         orderExpirationScheduler.expireOrders();
 
-        assertThat(orderRepository.findById(expiredId).orElseThrow().getStatus()).isEqualTo(OrderStatus.EXPIRED);
-        assertThat(orderRepository.findById(pendingId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
-        assertThat(orderRepository.findById(paidId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(orderRepository.findById(expiredId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(orderRepository.findById(expiredId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.EXPIRED);
+        assertThat(orderRepository.findById(pendingId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PLACED);
+        assertThat(orderRepository.findById(pendingId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(orderRepository.findById(paidId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(orderRepository.findById(paidId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
         assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(3);
     }
 
@@ -617,12 +742,13 @@ class BookstoreApiIntegrationTest {
         assertThatThrownBy(() -> paymentService.payForOrder(user.getId(), orderId, "CARD"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("expired");
-        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.EXPIRED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.EXPIRED);
         assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(5);
         User anotherUser = userRepository.save(createUser("next@example.com", "Next User"));
         Long nextOrderId = createOrderForBook(anotherUser, book);
         assertThat(orderRepository.findById(nextOrderId).orElseThrow().getStatus())
-                .isEqualTo(OrderStatus.PENDING_PAYMENT);
+                .isEqualTo(OrderStatus.PLACED);
         assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(4);
     }
 
@@ -636,7 +762,8 @@ class BookstoreApiIntegrationTest {
 
         orderExpirationScheduler.expireOrders();
 
-        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.EXPIRED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.EXPIRED);
         assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(5);
     }
 
@@ -667,7 +794,8 @@ class BookstoreApiIntegrationTest {
             executor.shutdownNow();
         }
 
-        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.EXPIRED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.EXPIRED);
         assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(5);
     }
 
@@ -680,13 +808,13 @@ class BookstoreApiIntegrationTest {
         setExpiry(orderId, deadline);
         CountDownLatch charging = new CountDownLatch(1);
         CountDownLatch finishCharge = new CountDownLatch(1);
-        when(cardPaymentGateway.charge(any(), any())).thenAnswer(invocation -> {
+        when(cardPaymentGateway.charge(any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             charging.countDown();
             if (!finishCharge.await(20, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("Payment was not released");
             }
-            return true;
+            return new PaymentResult(true, "Payment successful", "simulated-transaction");
         });
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
@@ -698,7 +826,9 @@ class BookstoreApiIntegrationTest {
             Future<?> expiration = executor.submit(() -> orderExpirationService.expireOrder(orderId));
             expiration.get(5, TimeUnit.SECONDS);
             assertThat(orderRepository.findById(orderId).orElseThrow().getStatus())
-                    .isEqualTo(OrderStatus.PAYMENT_IN_PROGRESS);
+                    .isEqualTo(OrderStatus.PLACED);
+            assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus())
+                    .isEqualTo(PaymentStatus.IN_PROGRESS);
             assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(4);
             assertThatThrownBy(() -> paymentService.payForOrder(user.getId(), orderId, "CARD"))
                     .isInstanceOf(ConflictException.class);
@@ -709,31 +839,32 @@ class BookstoreApiIntegrationTest {
             executor.shutdownNow();
         }
 
-        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
         assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(4);
     }
 
     @Test
-    void unknownPaymentOutcomeRemainsReservedAndCannotBeRetriedOrExpired() {
+    void paymentFailureReleasesReservationAndCannotBeRetried() {
         Book book = createReservationBook();
         User user = userRepository.save(createUser("unknown@example.com", "Unknown Payment User"));
         Long orderId = createOrderForBook(user, book);
-        when(cardPaymentGateway.charge(any(), any())).thenThrow(new IllegalStateException("Provider timeout"));
+        when(cardPaymentGateway.charge(any())).thenThrow(new IllegalStateException("Provider timeout"));
 
         assertThatThrownBy(() -> paymentService.payForOrder(user.getId(), orderId, "CARD"))
                 .isInstanceOf(IllegalStateException.class);
         Order order = orderRepository.findById(orderId).orElseThrow();
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYMENT_IN_PROGRESS);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.FAILED);
         assertThat(order.getPaymentStartedAt()).isNotNull();
-        setExpiry(orderId, LocalDateTime.now().minusMinutes(1));
-        orderExpirationScheduler.expireOrders();
-        orderExpirationService.expireOrder(orderId);
         assertThatThrownBy(() -> paymentService.payForOrder(user.getId(), orderId, "CARD"))
-                .isInstanceOf(ConflictException.class);
+                .isInstanceOf(BadRequestException.class);
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus())
-                .isEqualTo(OrderStatus.PAYMENT_IN_PROGRESS);
-        assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(4);
-        verify(cardPaymentGateway, times(1)).charge(any(), any());
+                .isEqualTo(OrderStatus.CANCELLED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus())
+                .isEqualTo(PaymentStatus.FAILED);
+        assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(5);
+        verify(cardPaymentGateway, times(1)).charge(any());
     }
 
     @Test
@@ -747,8 +878,9 @@ class BookstoreApiIntegrationTest {
             assertThatThrownBy(() -> paymentService.payForOrder(user.getId(), orderId, "CARD"))
                     .isInstanceOf(IllegalTransactionStateException.class);
         });
-        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
-        verify(cardPaymentGateway, never()).charge(any(), any());
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PLACED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
+        verify(cardPaymentGateway, never()).charge(any());
     }
 
     private Book createReservationBook() {

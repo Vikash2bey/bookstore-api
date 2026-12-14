@@ -1,12 +1,12 @@
 package com.bookstore.service.payment;
 
 import com.bookstore.dto.OrderDto;
-import com.bookstore.dto.payment.PaymentRequest;
 import com.bookstore.entity.Order;
-import com.bookstore.entity.OrderStatus;
-import com.bookstore.exception.BadRequestException;
-import com.bookstore.exception.ConflictException;
-import com.bookstore.exception.ResourceNotFoundException;
+import com.bookstore.common.constants.OrderStatus;
+import com.bookstore.common.constants.PaymentStatus;
+import com.bookstore.common.exception.BadRequestException;
+import com.bookstore.common.exception.ConflictException;
+import com.bookstore.common.exception.ResourceNotFoundException;
 import com.bookstore.mapper.OrderMapper;
 import com.bookstore.repository.OrderRepository;
 import com.bookstore.service.order.OrderReservation;
@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Service
@@ -25,56 +26,55 @@ public class PaymentTransactionService {
 
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
-    private final PaymentAdapterFactory paymentAdapterFactory;
     private final OrderStockRestorationService stockRestorer;
     private final OrderReservation orderReservation;
 
     @Transactional(noRollbackFor = BadRequestException.class)
-    public PaymentStart start(Long userId, Long orderId, String paymentMethod) {
+    public PaymentStart start(Long userId, Long orderId) {
         Order order = findForUpdate(userId, orderId);
-        if (order.getStatus() == OrderStatus.PAID) {
-            return new PaymentStart(true, orderMapper.toDto(order), null, null);
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            return new PaymentStart(true, orderMapper.toDto(order), null);
         }
-        if (order.getStatus() == OrderStatus.PAYMENT_IN_PROGRESS) {
+        if (order.getPaymentStatus() == PaymentStatus.IN_PROGRESS) {
             throw new ConflictException("Payment is in progress or awaiting reconciliation");
         }
-        if (order.getStatus() == OrderStatus.FAILED) {
+        if (order.getPaymentStatus() == PaymentStatus.FAILED) {
             throw new BadRequestException("This order has already failed and cannot be paid");
         }
-        if (order.getStatus() == OrderStatus.EXPIRED || orderReservation.expireIfDue(order)) {
+        if (order.getPaymentStatus() == PaymentStatus.EXPIRED || orderReservation.expireIfDue(order)) {
             throw new BadRequestException("This order has expired and cannot be paid");
         }
-        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+        if (order.getPaymentStatus() != PaymentStatus.PENDING) {
             throw new ConflictException("This order is not awaiting payment");
         }
-        try {
-            PaymentAdapter adapter = paymentAdapterFactory.getAdapter(PaymentMethod.parse(paymentMethod));
-            order.setStatus(OrderStatus.PAYMENT_IN_PROGRESS);
-            order.setPaymentStartedAt(LocalDateTime.now());
-            orderRepository.save(order);
-            return new PaymentStart(false, null, new PaymentRequest(order.getId(), order.getTotalAmount()), adapter);
-        } catch (BadRequestException ex) {
-            markFailed(order, ex.getMessage());
-            throw ex;
-        }
+        order.setPaymentStatus(PaymentStatus.IN_PROGRESS);
+        order.setPaymentStartedAt(LocalDateTime.now());
+        orderRepository.save(order);
+        return new PaymentStart(false, null, order.getTotalAmount());
     }
 
     @Transactional
-    public OrderDto complete(Long userId, Long orderId) {
+    public OrderDto complete(Long userId, Long orderId, String transactionId) {
         Order order = findInProgress(userId, orderId);
-        order.setStatus(OrderStatus.PAID);
-        log.info("Payment completed for order {}", orderId);
+        order.setPaymentStatus(PaymentStatus.PAID);
+        order.setStatus(OrderStatus.CONFIRMED);
+        log.info("Payment completed for order {} with transaction {}", orderId, transactionId);
         return orderMapper.toDto(orderRepository.save(order));
     }
 
     @Transactional
-    public void fail(Long userId, Long orderId, String reason) {
-        markFailed(findInProgress(userId, orderId), reason);
+    public void release(Long userId, Long orderId, PaymentStatus paymentStatus, String reason) {
+        if (paymentStatus != PaymentStatus.FAILED
+                && paymentStatus != PaymentStatus.REFUNDED
+                && paymentStatus != PaymentStatus.REFUND_FAILED) {
+            throw new IllegalArgumentException("Invalid payment release status: " + paymentStatus);
+        }
+        markReleased(findInProgress(userId, orderId), paymentStatus, reason);
     }
 
     private Order findInProgress(Long userId, Long orderId) {
         Order order = findForUpdate(userId, orderId);
-        if (order.getStatus() != OrderStatus.PAYMENT_IN_PROGRESS) {
+        if (order.getPaymentStatus() != PaymentStatus.IN_PROGRESS) {
             throw new ConflictException("Payment is no longer in progress");
         }
         return order;
@@ -85,13 +85,13 @@ public class PaymentTransactionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
     }
 
-    private void markFailed(Order order, String reason) {
+    private void markReleased(Order order, PaymentStatus paymentStatus, String reason) {
         stockRestorer.restore(order);
-        order.setStatus(OrderStatus.FAILED);
+        order.setPaymentStatus(paymentStatus);
+        order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
-        log.warn("Order {} marked as FAILED: {}", order.getId(), reason);
+        log.warn("Order {} released with payment status {}: {}", order.getId(), paymentStatus, reason);
     }
 
-    public record PaymentStart(boolean alreadyPaid, OrderDto paidOrder, PaymentRequest request,
-                               PaymentAdapter adapter) {}
+    public record PaymentStart(boolean alreadyPaid, OrderDto paidOrder, BigDecimal amount) {}
 }

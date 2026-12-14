@@ -1,8 +1,8 @@
 package com.bookstore.service;
 
-import com.bookstore.service.payment.CardPaymentAdapter;
-import com.bookstore.service.payment.CardPaymentGateway;
-import com.bookstore.service.payment.SimulatedCardPaymentGateway;
+import com.bookstore.service.payment.adapter.CardPaymentAdapter;
+import com.bookstore.service.payment.provider.CardPaymentGateway;
+import com.bookstore.service.payment.provider.SimulatedCardPaymentGateway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 

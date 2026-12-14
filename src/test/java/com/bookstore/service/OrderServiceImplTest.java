@@ -6,8 +6,8 @@ import com.bookstore.entity.Cart;
 import com.bookstore.entity.CartItem;
 import com.bookstore.entity.Order;
 import com.bookstore.entity.User;
-import com.bookstore.exception.BadRequestException;
-import com.bookstore.exception.InsufficientStockException;
+import com.bookstore.common.exception.BadRequestException;
+import com.bookstore.common.exception.InsufficientStockException;
 import com.bookstore.mapper.OrderMapper;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CartRepository;
@@ -52,18 +52,20 @@ class OrderServiceImplTest {
     @Test
     void existingIdempotencyKeyReturnsExistingOrderWithoutReservingStock() {
         Order existing = new Order();
+        User user = new User();
         OrderDto dto = mock(OrderDto.class);
+        when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(orders.findByUserIdAndIdempotencyKey(1L, "key")).thenReturn(Optional.of(existing));
         when(mapper.toDto(existing)).thenReturn(dto);
 
         assertThat(service.createOrder(1L, "key")).isSameAs(dto);
-        verifyNoInteractions(books, carts, users, reservation);
+        verifyNoInteractions(books, carts, reservation);
     }
 
     @Test
     void emptyCartCannotBeSubmitted() {
-        when(users.findById(1L)).thenReturn(Optional.of(new User()));
-        when(carts.findByUserId(1L)).thenReturn(Optional.of(new Cart()));
+        when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(new User()));
+        when(carts.findByUserIdForUpdate(1L)).thenReturn(Optional.of(new Cart()));
 
         assertThatThrownBy(() -> service.createOrder(1L, null)).isInstanceOf(BadRequestException.class);
         verifyNoInteractions(books, reservation);
@@ -80,8 +82,8 @@ class OrderServiceImplTest {
         item.setQuantity(2);
         Cart cart = new Cart();
         cart.getItems().add(item);
-        when(users.findById(1L)).thenReturn(Optional.of(new User()));
-        when(carts.findByUserId(1L)).thenReturn(Optional.of(cart));
+        when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(new User()));
+        when(carts.findByUserIdForUpdate(1L)).thenReturn(Optional.of(cart));
         when(books.findAllByIdForUpdate(List.of(3L))).thenReturn(List.of(book));
         when(reservation.newExpiry()).thenReturn(java.time.LocalDateTime.now().plusMinutes(15));
 

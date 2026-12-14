@@ -3,7 +3,7 @@ package com.bookstore.service.order;
 import com.bookstore.entity.Book;
 import com.bookstore.entity.Order;
 import com.bookstore.entity.OrderItem;
-import com.bookstore.exception.ResourceNotFoundException;
+import com.bookstore.common.exception.ResourceNotFoundException;
 import com.bookstore.repository.BookRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

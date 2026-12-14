@@ -1,6 +1,7 @@
 package com.bookstore.controller;
 
 import com.bookstore.dto.BookDto;
+import com.bookstore.common.response.ApiResponse;
 import com.bookstore.service.BookService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +18,7 @@ public class BookController {
     private final BookService bookService;
 
     @GetMapping("/books")
-    public List<BookDto> getBooks() {
-        return bookService.getAllBooks();
+    public ApiResponse<List<BookDto>> getBooks() {
+        return ApiResponse.success("Books retrieved successfully", bookService.getAllBooks());
     }
 }

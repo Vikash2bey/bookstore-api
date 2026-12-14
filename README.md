@@ -104,12 +104,15 @@ query parameter; `CARD` is the default and currently the only supported value.
 
 Order creation accepts an optional `Idempotency-Key` header of up to 255
 characters. A sequential retry with the same user and key returns the saved
-order. Concurrent submissions with the same key are **not** guaranteed to be
-deduplicated.
+order. Checkout and cart changes for the same user are serialized. Concurrent
+submissions with the same key return the same order; a checkout without a key
+uses the current cart contents after acquiring the user's lock.
 
-Application errors include `timestamp`, `status`, `code`, and `message`.
-Validation errors also include an `errors` array with field names and messages;
-the field may be `null` for errors that do not belong to a specific field.
+Every API response uses the common envelope:
+`success`, `message`, `data`, and `timestamp`. Error responses set `success`
+to `false`; validation errors place an array of field names and messages in
+`data`. The field may be `null` for errors that do not belong to a specific
+field.
 Unexpected controller errors and invalid bearer tokens return generic messages
 without exposing internal exception details. Spring Security handles other
 authentication and authorization failures.
@@ -117,34 +120,41 @@ authentication and authorization failures.
 ## Orders and payments
 
 At checkout, the API locks the relevant stock rows, deducts inventory, clears
-the cart, and creates a `PENDING_PAYMENT` order. It saves the current item
-prices, so later catalog changes do not affect the total. The response includes
+the cart, and creates an order with `status: PLACED` and
+`paymentStatus: PENDING`. It saves the current item prices, so later catalog
+changes do not affect the total. Order items also snapshot the book title and
+author, so catalog edits do not change the order history. The response includes
 `expiresAt` in the server's local time.
 
 By default, stock is reserved for 15 minutes. A scheduled job checks every
-minute for overdue orders, marks them `EXPIRED`, and restores stock. Payment
-also checks the deadline. Once payment starts, expiry does not release the
-stock, even if the payment finishes after the deadline. Concurrent payment
-attempts receive a conflict response.
+minute for overdue orders, marks their payment `EXPIRED` and order
+`CANCELLED`, and restores stock. Payment also checks the deadline. Once payment
+starts, `paymentStatus` becomes `IN_PROGRESS` and expiry does not release the
+stock, even if payment finishes after the deadline. Concurrent payment attempts
+receive a conflict response.
 
-Rejected payments and unsupported payment methods mark the order `FAILED` and
-restore its stock. Failed or expired orders cannot be paid; paying an already
-paid order again does not charge it again. The payment service rejects callers
-that already hold a transaction so the provider call does not retain database
-locks.
+Successful payment sets `paymentStatus: PAID` and `status: CONFIRMED`. Rejected
+payments and unsupported payment methods set `paymentStatus: FAILED`, mark the
+order `CANCELLED`, and restore its stock. Failed or expired payments cannot be
+retried; paying an already paid order again does not charge it again. The
+gateway returns a transaction ID that is kept in memory only. If payment
+succeeds but order confirmation fails, the service attempts a refund and
+releases the order as `REFUNDED` or `REFUND_FAILED`. No payment entity,
+transaction ID, or separate payment record is persisted; the order retains its
+payment status. The payment service rejects callers that already hold a
+transaction so the provider call does not retain database locks.
 
-If an exception or crash interrupts a payment, the order may remain in
-`PAYMENT_IN_PROGRESS`. Because the provider's result may be unknown, the
-application will not retry or expire it automatically. An operator must first
-confirm that the original attempt has stopped, then check the provider's result
-and reconcile the order and stock manually. The `payment_started_at` field
-records when the attempt began. There is no administrative reconciliation
-interface yet.
+All persisted entities have `created_at` and `updated_at` audit timestamps.
 
-Existing `CREATED` orders are not migrated automatically. For older orders
-without an expiry timestamp, the deadline is their creation time plus the
-configured reservation duration. Application instances should use synchronized
-clocks and the same local time zone.
+If the application process crashes during a payment, the order may remain
+`PLACED` with `paymentStatus: IN_PROGRESS`. The application will not retry or
+expire it automatically; an operator must check the provider's result and
+reconcile the order and stock manually. The `payment_started_at` field records
+when the attempt began. There is no administrative reconciliation interface.
+
+For older orders without an expiry timestamp, the deadline is their creation
+time plus the configured reservation duration. Application instances should
+use synchronized clocks and the same local time zone.
 
 ## Configuration and deployment
 
@@ -168,6 +178,16 @@ external database and JWT key.
 Before deploying, prepare the database schema and add a suitable database
 driver and a real `CardPaymentGateway` implementation. Neither a production
 database driver nor a real payment provider is included in this project.
+The schema must include `orders.payment_status`. When migrating existing data,
+map `PENDING_PAYMENT` to `PLACED`/`PENDING`,
+`PAYMENT_IN_PROGRESS` to `PLACED`/`IN_PROGRESS`, `PAID` to `CONFIRMED`/`PAID`,
+and `FAILED` or `EXPIRED` to `CANCELLED` with the matching payment status.
+Add `order_items.book_title`, `order_items.book_author`, and `updated_at`
+columns for persisted entities. Do not create a payments table.
+Backfill order-item snapshots from their referenced books and existing
+`updated_at` values from `created_at` before making the new columns non-null.
+Apply a database-specific migration before deploying; the production profile
+does not update schemas automatically.
 
 Use the same JWT key across application instances. Rotating it invalidates
 existing tokens, as does the change from the previous SHA-256-derived secret.

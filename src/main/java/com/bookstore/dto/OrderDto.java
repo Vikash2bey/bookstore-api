@@ -1,5 +1,7 @@
 package com.bookstore.dto;
 
+import com.bookstore.common.constants.OrderStatus;
+import com.bookstore.common.constants.PaymentStatus;
 import lombok.Builder;
 
 import java.math.BigDecimal;
@@ -9,7 +11,8 @@ import java.util.List;
 public record OrderDto(
         Long orderId,
         Long userId,
-        String status,
+        OrderStatus status,
+        PaymentStatus paymentStatus,
         BigDecimal totalAmount,
         LocalDateTime createdAt,
         LocalDateTime expiresAt,

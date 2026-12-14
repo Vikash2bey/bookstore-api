@@ -1,9 +1,9 @@
 package com.bookstore;
 
-import com.bookstore.config.DataInitializer;
+import com.bookstore.common.DataInitializer;
 import com.bookstore.service.order.OrderExpirationScheduler;
-import com.bookstore.service.payment.CardPaymentGateway;
-import com.bookstore.service.payment.SimulatedCardPaymentGateway;
+import com.bookstore.service.payment.provider.CardPaymentGateway;
+import com.bookstore.service.payment.provider.SimulatedCardPaymentGateway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

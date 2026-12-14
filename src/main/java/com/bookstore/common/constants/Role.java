@@ -1,4 +1,4 @@
-package com.bookstore.entity;
+package com.bookstore.common.constants;
 
 public enum Role {
     USER,

@@ -1,6 +1,7 @@
 package com.bookstore.controller;
 
 import com.bookstore.dto.OrderDto;
+import com.bookstore.common.response.ApiResponse;
 import com.bookstore.service.PaymentService;
 import com.bookstore.service.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -25,10 +26,11 @@ public class PaymentController {
     private final PaymentService paymentService;
 
     @PostMapping("/{orderId}/pay")
-    public ResponseEntity<OrderDto> payOrder(
+    public ApiResponse<OrderDto> payOrder(
             @PathVariable @Positive Long orderId,
             @RequestParam(defaultValue = "CARD") @Size(max = 255) String paymentMethod,
             Authentication authentication) {
-        return ResponseEntity.ok(paymentService.payForOrder(currentUser.id(authentication), orderId, paymentMethod));
+        return ApiResponse.success("Payment completed successfully",
+                paymentService.payForOrder(currentUser.id(authentication), orderId, paymentMethod));
     }
 }

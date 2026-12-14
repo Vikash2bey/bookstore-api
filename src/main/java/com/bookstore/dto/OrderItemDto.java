@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 public record OrderItemDto(
         Long bookId,
         String title,
+        String author,
         Integer quantity,
         BigDecimal unitPrice,
         BigDecimal lineTotal

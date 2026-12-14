@@ -5,9 +5,9 @@ import com.bookstore.entity.Book;
 import com.bookstore.entity.Cart;
 import com.bookstore.entity.Order;
 import com.bookstore.entity.User;
-import com.bookstore.exception.BadRequestException;
-import com.bookstore.exception.InsufficientStockException;
-import com.bookstore.exception.ResourceNotFoundException;
+import com.bookstore.common.exception.BadRequestException;
+import com.bookstore.common.exception.InsufficientStockException;
+import com.bookstore.common.exception.ResourceNotFoundException;
 import com.bookstore.mapper.OrderMapper;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CartRepository;
@@ -41,6 +41,9 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderDto createOrder(Long userId, String idempotencyKey) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             Order existing = orderRepository.findByUserIdAndIdempotencyKey(userId, idempotencyKey).orElse(null);
             if (existing != null) {
@@ -50,10 +53,7 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-
-        Cart cart = cartRepository.findByUserId(userId)
+        Cart cart = cartRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new BadRequestException("Cart is empty"));
 
         if (cart.getItems() == null || cart.getItems().isEmpty()) {
@@ -67,7 +67,11 @@ public class OrderServiceImpl implements OrderService {
         Map<Long, Book> lockedBooks = bookRepository.findAllByIdForUpdate(bookIds).stream()
                 .collect(Collectors.toMap(Book::getId, Function.identity()));
 
-        Order order = new Order(user, idempotencyKey, orderReservation.newExpiry());
+        Order order = Order.builder()
+                .user(user)
+                .idempotencyKey(idempotencyKey)
+                .expiresAt(orderReservation.newExpiry())
+                .build();
         cart.getItems().forEach(item -> {
             Book book = lockedBooks.get(item.getBook().getId());
             if (book == null) {

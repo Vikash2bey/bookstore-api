@@ -10,14 +10,20 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
 @Table(name = "cart_items", uniqueConstraints = @UniqueConstraint(name = "uk_cart_book", columnNames = {"cart_id", "book_id"}))
 @Getter
 @Setter
-public class CartItem {
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class CartItem extends AuditedEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

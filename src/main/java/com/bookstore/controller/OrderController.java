@@ -1,6 +1,7 @@
 package com.bookstore.controller;
 
 import com.bookstore.dto.OrderDto;
+import com.bookstore.common.response.ApiResponse;
 import com.bookstore.service.OrderService;
 import com.bookstore.service.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -29,23 +30,26 @@ public class OrderController {
     private final OrderService orderService;
 
     @PostMapping({"", "/checkout"})
-    public ResponseEntity<OrderDto> createOrder(
+    public ResponseEntity<ApiResponse<OrderDto>> createOrder(
             @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 255) String idempotencyKey,
             Authentication authentication) {
 
         Long userId = currentUser.id(authentication);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(orderService.createOrder(userId, idempotencyKey));
+                .body(ApiResponse.success("Order created successfully",
+                        orderService.createOrder(userId, idempotencyKey)));
     }
 
     @GetMapping
-    public ResponseEntity<List<OrderDto>> getOrders(Authentication authentication) {
-        return ResponseEntity.ok(orderService.getOrdersForUser(currentUser.id(authentication)));
+    public ApiResponse<List<OrderDto>> getOrders(Authentication authentication) {
+        return ApiResponse.success("Orders retrieved successfully",
+                orderService.getOrdersForUser(currentUser.id(authentication)));
     }
 
     @GetMapping("/{orderId}")
-    public ResponseEntity<OrderDto> getOrder(@PathVariable @Positive Long orderId, Authentication authentication) {
-        return ResponseEntity.ok(orderService.getOrder(currentUser.id(authentication), orderId));
+    public ApiResponse<OrderDto> getOrder(@PathVariable @Positive Long orderId, Authentication authentication) {
+        return ApiResponse.success("Order retrieved successfully",
+                orderService.getOrder(currentUser.id(authentication), orderId));
     }
 }
