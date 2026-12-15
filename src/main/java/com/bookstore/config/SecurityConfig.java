@@ -1,6 +1,7 @@
 package com.bookstore.config;
 
-import com.bookstore.service.security.JwtAuthenticationFilter;
+import com.bookstore.common.constants.ApiConstant;
+import com.bookstore.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -37,12 +38,12 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(
-                            "/api/auth/**",
-                            "/api/books/**",
+                            ApiConstant.AUTH + "/**",
+                            ApiConstant.BOOKS + "/**",
                             "/error",
-                            "/swagger-ui.html",
-                            "/swagger-ui/**",
-                            "/v3/api-docs/**",
+                            ApiConstant.SWAGGER_UI_HTML,
+                            ApiConstant.SWAGGER_UI,
+                            ApiConstant.API_DOCS_ALL,
                             "/webjars/**"
                     ).permitAll();
                     auth.anyRequest().authenticated();

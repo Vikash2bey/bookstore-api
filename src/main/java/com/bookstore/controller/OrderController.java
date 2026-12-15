@@ -1,9 +1,10 @@
 package com.bookstore.controller;
 
+import com.bookstore.common.constants.ApiConstant;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.common.response.ApiResponse;
 import com.bookstore.service.OrderService;
-import com.bookstore.service.security.CurrentUser;
+import com.bookstore.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/orders")
+@RequestMapping(ApiConstant.ORDERS)
 @SecurityRequirement(name = "bearerAuth")
 @RequiredArgsConstructor
 public class OrderController {
@@ -29,9 +30,9 @@ public class OrderController {
     private final CurrentUser currentUser;
     private final OrderService orderService;
 
-    @PostMapping({"", "/checkout"})
+    @PostMapping
     public ResponseEntity<ApiResponse<OrderDto>> createOrder(
-            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 255) String idempotencyKey,
+            @RequestHeader(value = ApiConstant.IDEMPOTENCY_KEY_HEADER, required = false) @Size(max = 255) String idempotencyKey,
             Authentication authentication) {
 
         Long userId = currentUser.id(authentication);

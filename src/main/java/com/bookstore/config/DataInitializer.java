@@ -1,4 +1,4 @@
-package com.bookstore.common;
+package com.bookstore.config;
 
 import com.bookstore.entity.Book;
 import com.bookstore.repository.BookRepository;

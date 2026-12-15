@@ -1,11 +1,12 @@
 package com.bookstore.controller;
 
+import com.bookstore.common.constants.ApiConstant;
 import com.bookstore.dto.AddCartItemRequest;
 import com.bookstore.dto.CartDto;
 import com.bookstore.dto.UpdateCartItemRequest;
 import com.bookstore.common.response.ApiResponse;
 import com.bookstore.service.CartService;
-import com.bookstore.service.security.CurrentUser;
+import com.bookstore.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -23,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping(ApiConstant.CART)
 @SecurityRequirement(name = "bearerAuth")
 @RequiredArgsConstructor
 public class CartController {
@@ -31,13 +32,13 @@ public class CartController {
     private final CartService cartService;
     private final CurrentUser currentUser;
 
-    @GetMapping("/cart")
+    @GetMapping
     public ApiResponse<CartDto> getCart(Authentication authentication) {
         return ApiResponse.success("Cart retrieved successfully",
                 cartService.getCart(currentUser.id(authentication)));
     }
 
-    @PostMapping("/cart/items")
+    @PostMapping(ApiConstant.CART_ITEMS)
     public ResponseEntity<ApiResponse<CartDto>> addItem(@Valid @RequestBody AddCartItemRequest request,
                                                         Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -45,7 +46,7 @@ public class CartController {
                         cartService.addItem(currentUser.id(authentication), request)));
     }
 
-    @PutMapping("/cart/items/{bookId}")
+    @PutMapping(ApiConstant.CART_ITEMS + "/{bookId}")
     public ApiResponse<CartDto> updateItem(@PathVariable @Positive Long bookId,
                                            @Valid @RequestBody UpdateCartItemRequest request,
                                            Authentication authentication) {
@@ -53,7 +54,7 @@ public class CartController {
                 cartService.updateItem(currentUser.id(authentication), bookId, request));
     }
 
-    @DeleteMapping("/cart/items/{bookId}")
+    @DeleteMapping(ApiConstant.CART_ITEMS + "/{bookId}")
     public ApiResponse<CartDto> removeItem(@PathVariable @Positive Long bookId,
                                            Authentication authentication) {
         return ApiResponse.success("Cart item removed successfully",

@@ -60,6 +60,17 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void invalidPaymentMethodReleasesOrderWithoutCallingGateway() {
+        when(transactions.start(1L, 2L)).thenReturn(paymentStart());
+
+        assertThatThrownBy(() -> service.payForOrder(1L, 2L, "WIRE"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Unsupported payment method: WIRE");
+        verify(transactions).release(1L, 2L, PaymentStatus.FAILED, "Unsupported payment method: WIRE");
+        verifyNoInteractions(processor);
+    }
+
+    @Test
     void confirmationFailureRefundsThenReleasesOrder() {
         RuntimeException confirmationFailure = new IllegalStateException("Could not confirm");
         when(transactions.start(1L, 2L)).thenReturn(paymentStart());

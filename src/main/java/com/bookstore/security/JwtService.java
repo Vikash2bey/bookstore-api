@@ -1,4 +1,4 @@
-package com.bookstore.service.security;
+package com.bookstore.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;

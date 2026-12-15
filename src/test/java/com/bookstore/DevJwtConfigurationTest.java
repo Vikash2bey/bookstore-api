@@ -1,6 +1,6 @@
 package com.bookstore;
 
-import com.bookstore.service.security.JwtService;
+import com.bookstore.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

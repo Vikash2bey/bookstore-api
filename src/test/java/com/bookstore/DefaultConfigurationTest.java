@@ -1,6 +1,6 @@
 package com.bookstore;
 
-import com.bookstore.common.DataInitializer;
+import com.bookstore.config.DataInitializer;
 import com.bookstore.service.order.OrderExpirationScheduler;
 import com.bookstore.service.payment.provider.CardPaymentGateway;
 import com.bookstore.service.payment.provider.SimulatedCardPaymentGateway;
@@ -54,7 +54,7 @@ class DefaultConfigurationTest {
 
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(webContext).apply(springSecurity()).build();
         mvc.perform(get("/h2-console/")).andExpect(status().is4xxClientError());
-        mvc.perform(options("/api/books")
+        mvc.perform(options("/api/v1/books")
                 .header("Origin", "http://localhost:3000")
                 .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isForbidden());

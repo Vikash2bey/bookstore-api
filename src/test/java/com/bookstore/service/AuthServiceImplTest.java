@@ -7,7 +7,7 @@ import com.bookstore.common.exception.ConflictException;
 import com.bookstore.common.exception.UnauthorizedException;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.service.impl.AuthServiceImpl;
-import com.bookstore.service.security.JwtService;
+import com.bookstore.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

@@ -1,6 +1,6 @@
 package com.bookstore.service;
 
-import com.bookstore.service.security.JwtService;
+import com.bookstore.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.userdetails.User;
 

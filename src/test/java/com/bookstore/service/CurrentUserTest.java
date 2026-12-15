@@ -4,7 +4,7 @@ import com.bookstore.common.exception.ResourceNotFoundException;
 import com.bookstore.common.exception.UnauthorizedException;
 import com.bookstore.entity.User;
 import com.bookstore.repository.UserRepository;
-import com.bookstore.service.security.CurrentUser;
+import com.bookstore.security.CurrentUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;

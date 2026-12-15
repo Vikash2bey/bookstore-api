@@ -9,7 +9,7 @@ import com.bookstore.common.exception.ConflictException;
 import com.bookstore.common.exception.UnauthorizedException;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.service.AuthService;
-import com.bookstore.service.security.JwtService;
+import com.bookstore.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.UserDetails;

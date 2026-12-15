@@ -5,6 +5,7 @@ import com.bookstore.common.constants.PaymentMethod;
 import com.bookstore.common.constants.PaymentStatus;
 import com.bookstore.service.PaymentService;
 import com.bookstore.service.payment.PaymentProcessor;
+import com.bookstore.service.payment.PaymentMethodParser;
 import com.bookstore.service.payment.PaymentTransactionService;
 import com.bookstore.service.payment.PaymentTransactionService.PaymentStart;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +36,7 @@ public class PaymentServiceImpl implements PaymentService {
         PaymentMethod method;
         String transactionId;
         try {
-            method = PaymentMethod.parse(paymentMethod);
+            method = PaymentMethodParser.parse(paymentMethod);
             transactionId = paymentProcessor.process(method, start.amount());
         } catch (RuntimeException ex) {
             releaseQuietly(userId, orderId, PaymentStatus.FAILED, ex.getMessage(), ex);

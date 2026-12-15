@@ -1,6 +1,7 @@
 package com.bookstore;
 
 import com.bookstore.dto.AddCartItemRequest;
+import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.auth.AuthResponse;
 import com.bookstore.dto.auth.RegisterRequest;
 import com.bookstore.entity.Book;
@@ -13,7 +14,7 @@ import com.bookstore.common.constants.Role;
 import com.bookstore.entity.User;
 import com.bookstore.common.exception.BadRequestException;
 import com.bookstore.common.exception.ConflictException;
-import com.bookstore.common.exception.InsufficientStockException;
+import com.bookstore.entity.exception.InsufficientStockException;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CartRepository;
 import com.bookstore.repository.OrderRepository;
@@ -26,7 +27,7 @@ import com.bookstore.service.order.OrderExpirationService;
 import com.bookstore.service.payment.provider.CardPaymentGateway;
 import com.bookstore.service.payment.PaymentResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.bookstore.service.security.JwtService;
+import com.bookstore.security.JwtService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +59,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -170,20 +170,20 @@ class BookstoreApiIntegrationTest {
         RegisterRequest request = new RegisterRequest("Alice", "alice@example.com", "password123");
 
         String registerJson = objectMapper.writeValueAsString(request);
-        mockMvc.perform(post("/api/auth/register")
+        mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerJson))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.email").value("alice@example.com"));
 
-        mockMvc.perform(get("/api/books"))
+        mockMvc.perform(get("/api/v1/books"))
                 .andExpect(status().isOk());
     }
 
     @Test
     void invalidRequestsReturnConsistentValidationErrors() throws Exception {
-        String response = mockMvc.perform(post("/api/auth/register")
+        String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Valid User", "validation@example.com", "password123"))))
@@ -191,22 +191,22 @@ class BookstoreApiIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         String token = objectMapper.readValue(objectMapper.readTree(response).path("data").toString(), AuthResponse.class).token();
 
-        mockMvc.perform(post("/api/cart/items").header("Authorization", "Bearer " + token)
+        mockMvc.perform(post("/api/v1/cart/items").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"bookId\":-1,\"quantity\":1}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
-        mockMvc.perform(put("/api/cart/items/{bookId}", 0).header("Authorization", "Bearer " + token)
+        mockMvc.perform(put("/api/v1/cart/items/{bookId}", 0).header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
-        mockMvc.perform(get("/api/orders/not-a-number").header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/v1/orders/not-a-number").header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
-        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{"))
+        mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
-        mockMvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
+        mockMvc.perform(post("/api/v1/orders").header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "x".repeat(256)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
@@ -214,7 +214,7 @@ class BookstoreApiIntegrationTest {
 
     @Test
     void validationResponsesIncludeAllFieldAndParameterErrors() throws Exception {
-        String registerResponse = mockMvc.perform(post("/api/auth/register")
+        String registerResponse = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"A\",\"email\":\"invalid\",\"password\":\"123\"}"))
                 .andExpect(status().isBadRequest())
@@ -228,14 +228,14 @@ class BookstoreApiIntegrationTest {
         assertThat(registerErrors.path("password").asText())
                 .isEqualTo("Password must have at least 6 characters");
 
-        String response = mockMvc.perform(post("/api/auth/register")
+        String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Valid User", "errors@example.com", "password123"))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String token = objectMapper.readValue(objectMapper.readTree(response).path("data").toString(), AuthResponse.class).token();
 
-        String methodResponse = mockMvc.perform(put("/api/cart/items/{bookId}", 0)
+        String methodResponse = mockMvc.perform(put("/api/v1/cart/items/{bookId}", 0)
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":0}"))
                 .andExpect(status().isBadRequest())
@@ -244,12 +244,12 @@ class BookstoreApiIntegrationTest {
         assertThat(objectMapper.readTree(methodResponse).path("message").asText())
                 .isEqualTo("Request validation failed");
 
-        mockMvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
+        mockMvc.perform(post("/api/v1/orders").header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "x".repeat(256)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
 
-        String multipleErrors = mockMvc.perform(post("/api/auth/login")
+        String multipleErrors = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"\",\"password\":\"\"}"))
                 .andExpect(status().isBadRequest())
@@ -258,7 +258,7 @@ class BookstoreApiIntegrationTest {
         assertThat(loginErrors.path("email").asText()).isEqualTo("Email is required");
         assertThat(loginErrors.path("password").asText()).isEqualTo("Password is required");
 
-        String malformed = mockMvc.perform(post("/api/auth/login")
+        String malformed = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Request body is missing or malformed"))
@@ -268,13 +268,13 @@ class BookstoreApiIntegrationTest {
 
     @Test
     void malformedBearerTokenReturnsUnauthorized() throws Exception {
-        mockMvc.perform(get("/api/cart").header("Authorization", "Bearer invalid-token"))
+        mockMvc.perform(get("/api/v1/cart").header("Authorization", "Bearer invalid-token"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void unexpectedPaymentErrorsPropagateWithoutGenericExceptionHandler() throws Exception {
-        String response = mockMvc.perform(post("/api/auth/register")
+        String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Payment User", "error-payment@example.com", "password123"))))
@@ -285,7 +285,7 @@ class BookstoreApiIntegrationTest {
         when(cardPaymentGateway.charge(any()))
                 .thenThrow(new IllegalStateException("sensitive provider details"));
 
-        assertThatThrownBy(() -> mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
+        assertThatThrownBy(() -> mockMvc.perform(post("/api/v1/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + auth.token())))
                 .hasRootCauseInstanceOf(IllegalStateException.class)
                 .hasRootCauseMessage("sensitive provider details");
@@ -297,11 +297,11 @@ class BookstoreApiIntegrationTest {
 
     @Test
     void frameworkAndSecurityExceptionsKeepTheirHttpStatuses() throws Exception {
-        mockMvc.perform(post("/api/books")).andExpect(status().isMethodNotAllowed());
-        mockMvc.perform(post("/api/auth/login").contentType(MediaType.TEXT_PLAIN).content("invalid"))
+        mockMvc.perform(post("/api/v1/books")).andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.TEXT_PLAIN).content("invalid"))
                 .andExpect(status().isUnsupportedMediaType());
 
-        String response = mockMvc.perform(post("/api/auth/register")
+        String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Security User", "security-error@example.com", "password123"))))
@@ -311,7 +311,7 @@ class BookstoreApiIntegrationTest {
         Long orderId = createOrderForBook(user, createReservationBook());
         when(cardPaymentGateway.charge(any())).thenThrow(new AccessDeniedException("Denied"));
 
-        mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
+        mockMvc.perform(post("/api/v1/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + auth.token()))
                 .andExpect(status().isForbidden());
     }
@@ -329,7 +329,7 @@ class BookstoreApiIntegrationTest {
                 .signWith(key).compact();
 
         for (String token : java.util.List.of("invalid-token", "", expired, deletedUser, noSubject)) {
-            for (String path : java.util.List.of("/api/cart", "/api/books")) {
+            for (String path : java.util.List.of("/api/v1/cart", "/api/v1/books")) {
                 String body = mockMvc.perform(get(path).header("Authorization", "Bearer " + token))
                         .andExpect(status().isUnauthorized())
                         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
@@ -349,12 +349,12 @@ class BookstoreApiIntegrationTest {
 
     @Test
     void registrationDetectsDuplicateEmailRegardlessOfCase() throws Exception {
-        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("First User", "same@example.com", "password123"))))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Second User", "SAME@example.com", "password123"))))
                 .andExpect(status().isConflict());
@@ -362,11 +362,64 @@ class BookstoreApiIntegrationTest {
 
     @Test
     void openApiDescribesBookAndPaymentEndpoints() throws Exception {
-        mockMvc.perform(get("/v3/api-docs"))
+        String response = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/books']").exists())
-                .andExpect(jsonPath("$.paths['/api/orders/{orderId}/pay'].post.security[0].bearerAuth").isArray())
-                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
+                .andExpect(jsonPath("$.paths['/api/v1/books']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/register'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/cart'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/cart/items'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/cart/items/{bookId}'].put").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/cart/items/{bookId}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/orders'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/orders'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/orders/{orderId}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/orders/{orderId}/pay'].post.security[0].bearerAuth").isArray())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andReturn().getResponse().getContentAsString();
+        var paths = objectMapper.readTree(response).path("paths");
+        assertThat(paths.size()).isEqualTo(9);
+        for (String path : List.of("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/books",
+                "/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/{bookId}",
+                "/api/v1/orders", "/api/v1/orders/{orderId}", "/api/v1/orders/{orderId}/pay")) {
+            assertThat(paths.has(path)).as(path).isTrue();
+        }
+    }
+
+    @Test
+    void legacyAndDuplicateRoutesDoNotCreateOrders() throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new RegisterRequest("Routes User", "routes@example.com", "password123"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        AuthResponse auth = objectMapper.readValue(objectMapper.readTree(response).path("data").toString(), AuthResponse.class);
+        User user = userRepository.findById(auth.userId()).orElseThrow();
+        Book book = createReservationBook();
+        cartService.addItem(user.getId(), new AddCartItemRequest(book.getId(), 1));
+
+        for (String path : List.of("/api/auth/login", "/api/books", "/api/cart", "/api/orders",
+                "/api/orders/checkout", "/api/v1/orders/checkout")) {
+            mockMvc.perform(post(path).header("Authorization", "Bearer " + auth.token()))
+                    .andExpect(status().is4xxClientError());
+        }
+        for (String path : List.of("/api/books", "/api/cart", "/api/orders")) {
+            mockMvc.perform(get(path).header("Authorization", "Bearer " + auth.token()))
+                    .andExpect(status().is4xxClientError());
+        }
+        for (String path : List.of("/api/v1/cart", "/api/v1/orders")) {
+            int statusCode = mockMvc.perform(get(path)).andReturn().getResponse().getStatus();
+            assertThat(statusCode).as(path).isIn(401, 403);
+        }
+        int paymentStatus = mockMvc.perform(post("/api/v1/orders/1/pay"))
+                .andReturn().getResponse().getStatus();
+        assertThat(paymentStatus).isIn(401, 403);
+
+        assertThat(orderRepository.count()).isZero();
+        assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(5);
+        Integer remainingItems = transactionTemplate.execute(status ->
+                cartRepository.findByUserId(user.getId()).orElseThrow().getItems().size());
+        assertThat(remainingItems).isEqualTo(1);
     }
 
     @Test
@@ -382,7 +435,7 @@ class BookstoreApiIntegrationTest {
         RegisterRequest request = new RegisterRequest("Bob", "bob@example.com", "password123");
 
         String registerJson = objectMapper.writeValueAsString(request);
-        String registerResponse = mockMvc.perform(post("/api/auth/register")
+        String registerResponse = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerJson))
                 .andExpect(status().isCreated())
@@ -395,7 +448,7 @@ class BookstoreApiIntegrationTest {
 
         AddCartItemRequest addCartItemRequest = new AddCartItemRequest(book.getId(), 2);
 
-        mockMvc.perform(post("/api/cart/items")
+        mockMvc.perform(post("/api/v1/cart/items")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(addCartItemRequest)))
@@ -403,7 +456,7 @@ class BookstoreApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].bookId").value(book.getId().intValue()))
                 .andExpect(jsonPath("$.data.items[0].quantity").value(2));
 
-        String orderResponse = mockMvc.perform(post("/api/orders")
+        String orderResponse = mockMvc.perform(post("/api/v1/orders")
                         .header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "order-1"))
                 .andExpect(status().isCreated())
@@ -419,7 +472,7 @@ class BookstoreApiIntegrationTest {
         updatedBook.setTitle("Updated Java");
         updatedBook.setAuthor("Another Author");
         bookRepository.save(updatedBook);
-        mockMvc.perform(get("/api/orders/{orderId}", orderId)
+        mockMvc.perform(get("/api/v1/orders/{orderId}", orderId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].unitPrice").value(28.99))
@@ -427,7 +480,7 @@ class BookstoreApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].author").value("Joshua Bloch"))
                 .andExpect(jsonPath("$.data.totalAmount").value(57.98));
 
-        String otherUserResponse = mockMvc.perform(post("/api/auth/register")
+        String otherUserResponse = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Other", "other@example.com", "password123"))))
@@ -436,18 +489,18 @@ class BookstoreApiIntegrationTest {
                 .getResponse()
                 .getContentAsString();
         String otherToken = objectMapper.readValue(objectMapper.readTree(otherUserResponse).path("data").toString(), AuthResponse.class).token();
-        mockMvc.perform(get("/api/cart")
+        mockMvc.perform(get("/api/v1/cart")
                         .header("Authorization", "Bearer " + otherToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isEmpty());
-        mockMvc.perform(get("/api/orders/{orderId}", orderId)
+        mockMvc.perform(get("/api/v1/orders/{orderId}", orderId)
                         .header("Authorization", "Bearer " + otherToken))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
+        mockMvc.perform(post("/api/v1/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + otherToken))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
+        mockMvc.perform(post("/api/v1/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + token)
                         .param("paymentMethod", " card "))
                 .andExpect(status().isOk())
@@ -457,7 +510,7 @@ class BookstoreApiIntegrationTest {
                 "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'PAYMENTS'",
                 Integer.class)).isZero();
 
-        mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
+        mockMvc.perform(post("/api/v1/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CONFIRMED"))
@@ -510,35 +563,40 @@ class BookstoreApiIntegrationTest {
         cartRepository.save(cartTwo);
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
-        CountDownLatch latch = new CountDownLatch(1);
-        AtomicInteger successCount = new AtomicInteger(0);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Boolean> futureOne = executor.submit(() -> {
+                start.await();
+                try {
+                    orderService.createOrder(userOne.getId(), UUID.randomUUID().toString());
+                    return true;
+                } catch (InsufficientStockException expected) {
+                    return false;
+                }
+            });
+            Future<Boolean> futureTwo = executor.submit(() -> {
+                start.await();
+                try {
+                    orderService.createOrder(userTwo.getId(), UUID.randomUUID().toString());
+                    return true;
+                } catch (InsufficientStockException expected) {
+                    return false;
+                }
+            });
 
-        Future<?> futureOne = executor.submit(() -> {
-            latch.await();
-            try {
-                orderService.createOrder(userOne.getId(), UUID.randomUUID().toString());
-                successCount.incrementAndGet();
-            } catch (Exception ignored) {
-            }
-            return null;
-        });
+            start.countDown();
+            assertThat(List.of(futureOne.get(30, TimeUnit.SECONDS), futureTwo.get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        } finally {
+            executor.shutdownNow();
+        }
 
-        Future<?> futureTwo = executor.submit(() -> {
-            latch.await();
-            try {
-                orderService.createOrder(userTwo.getId(), UUID.randomUUID().toString());
-                successCount.incrementAndGet();
-            } catch (Exception ignored) {
-            }
-            return null;
-        });
-
-        latch.countDown();
-        futureOne.get(30, TimeUnit.SECONDS);
-        futureTwo.get(30, TimeUnit.SECONDS);
-        executor.shutdown();
-
-        assertThat(successCount.get()).isEqualTo(1);
+        assertThat(orderRepository.count()).isEqualTo(1);
+        assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isZero();
+        Integer remainingItems = transactionTemplate.execute(status ->
+                cartRepository.findByUserId(userOne.getId()).orElseThrow().getItems().size()
+                        + cartRepository.findByUserId(userTwo.getId()).orElseThrow().getItems().size());
+        assertThat(remainingItems).isEqualTo(1);
     }
 
     @Test
@@ -590,6 +648,102 @@ class BookstoreApiIntegrationTest {
         Integer remainingItems = transactionTemplate.execute(status ->
                 cartRepository.findByUserId(user.getId()).orElseThrow().getItems().size());
         assertThat(remainingItems).isZero();
+    }
+
+    @Test
+    void simultaneousCheckoutsWithSameKeyReturnSameOrderAndReserveStockOnce() throws Exception {
+        Book book = bookRepository.save(Book.builder().title("Idempotent Checkout").author("Tester")
+                .price(new BigDecimal("15.00")).stock(10).active(true).build());
+        User user = userRepository.save(createUser("idempotent-race@example.com", "Idempotent User"));
+        Cart cart = new Cart();
+        cart.setUser(user);
+        cart.getItems().add(createCartItem(cart, book, 2));
+        cartRepository.save(cart);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<OrderDto> first = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return orderService.createOrder(user.getId(), "same-key");
+            });
+            Future<OrderDto> second = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return orderService.createOrder(user.getId(), "same-key");
+            });
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            OrderDto firstOrder = first.get(30, TimeUnit.SECONDS);
+            OrderDto secondOrder = second.get(30, TimeUnit.SECONDS);
+            assertThat(firstOrder.orderId()).isNotNull().isEqualTo(secondOrder.orderId());
+            assertThat(firstOrder.items()).hasSize(1);
+            assertThat(secondOrder.items()).isEqualTo(firstOrder.items());
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+
+        assertThat(orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId())).hasSize(1);
+        assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isEqualTo(8);
+        Integer remainingItems = transactionTemplate.execute(status ->
+                cartRepository.findByUserId(user.getId()).orElseThrow().getItems().size());
+        assertThat(remainingItems).isZero();
+    }
+
+    @Test
+    void simultaneousCheckoutAndCartAdditionDoNotLoseAddedItem() throws Exception {
+        Book original = bookRepository.save(Book.builder().title("Original").author("Tester")
+                .price(new BigDecimal("10.00")).stock(5).active(true).build());
+        Book added = bookRepository.save(Book.builder().title("Added").author("Tester")
+                .price(new BigDecimal("12.00")).stock(5).active(true).build());
+        User user = userRepository.save(createUser("cart-checkout-race@example.com", "Race User"));
+        Cart cart = new Cart();
+        cart.setUser(user);
+        cart.getItems().add(createCartItem(cart, original, 1));
+        cartRepository.save(cart);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        OrderDto order;
+        try {
+            Future<OrderDto> checkout = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return orderService.createOrder(user.getId(), null);
+            });
+            Future<?> addition = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return cartService.addItem(user.getId(), new AddCartItemRequest(added.getId(), 1));
+            });
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            order = checkout.get(30, TimeUnit.SECONDS);
+            addition.get(30, TimeUnit.SECONDS);
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+
+        List<Long> orderedBookIds = order.items().stream().map(item -> item.bookId()).toList();
+        List<Long> cartBookIds = transactionTemplate.execute(status ->
+                cartRepository.findByUserId(user.getId()).orElseThrow().getItems().stream()
+                        .map(item -> item.getBook().getId()).toList());
+        assertThat(orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId())).hasSize(1);
+        assertThat(orderedBookIds).contains(original.getId());
+        assertThat(cartBookIds).doesNotContain(original.getId());
+        if (orderedBookIds.contains(added.getId())) {
+            assertThat(cartBookIds).isEmpty();
+            assertThat(bookRepository.findById(added.getId()).orElseThrow().getStock()).isEqualTo(4);
+        } else {
+            assertThat(cartBookIds).containsExactly(added.getId());
+            assertThat(bookRepository.findById(added.getId()).orElseThrow().getStock()).isEqualTo(5);
+        }
+        assertThat(bookRepository.findById(original.getId()).orElseThrow().getStock()).isEqualTo(4);
     }
 
     @Test
@@ -662,6 +816,30 @@ class BookstoreApiIntegrationTest {
     }
 
     @Test
+    void insufficientStockReturnsUnprocessableEntity() throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new RegisterRequest("Stock User", "stock-http@example.com", "password123"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        AuthResponse auth = objectMapper.readValue(objectMapper.readTree(response).path("data").toString(), AuthResponse.class);
+        Book book = bookRepository.save(Book.builder().title("Unavailable").author("Tester")
+                .price(BigDecimal.TEN).stock(0).active(true).build());
+        cartService.addItem(auth.userId(), new AddCartItemRequest(book.getId(), 1));
+
+        mockMvc.perform(post("/api/v1/orders").header("Authorization", "Bearer " + auth.token()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(
+                        "Insufficient stock for book Unavailable. Requested: 1, Available: 0"));
+        assertThat(orderRepository.count()).isZero();
+        assertThat(bookRepository.findById(book.getId()).orElseThrow().getStock()).isZero();
+        Integer remainingItems = transactionTemplate.execute(status ->
+                cartRepository.findByUserId(auth.userId()).orElseThrow().getItems().size());
+        assertThat(remainingItems).isEqualTo(1);
+    }
+
+    @Test
     void failedPaymentShouldPersistFailureAndRestoreStock() throws Exception {
         Book book = bookRepository.save(Book.builder()
                 .title("Payment Test")
@@ -670,7 +848,7 @@ class BookstoreApiIntegrationTest {
                 .stock(2)
                 .active(true)
                 .build());
-        String registerResponse = mockMvc.perform(post("/api/auth/register")
+        String registerResponse = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Payment User", "payment@example.com", "password123"))))
@@ -690,7 +868,7 @@ class BookstoreApiIntegrationTest {
 
         when(cardPaymentGateway.charge(any()))
                 .thenReturn(new PaymentResult(false, "Payment rejected", null));
-        mockMvc.perform(post("/api/orders/{orderId}/pay", orderId)
+        mockMvc.perform(post("/api/v1/orders/{orderId}/pay", orderId)
                         .header("Authorization", "Bearer " + token)
                         .param("paymentMethod", "CARD"))
                 .andExpect(status().isBadRequest());

@@ -1,4 +1,4 @@
-package com.bookstore.service.security;
+package com.bookstore.security;
 
 import com.bookstore.common.response.ApiResponse;
 import io.jsonwebtoken.JwtException;

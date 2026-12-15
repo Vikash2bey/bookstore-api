@@ -1,9 +1,10 @@
 package com.bookstore.controller;
 
+import com.bookstore.common.constants.ApiConstant;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.common.response.ApiResponse;
 import com.bookstore.service.PaymentService;
-import com.bookstore.service.security.CurrentUser;
+import com.bookstore.security.CurrentUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/orders")
+@RequestMapping(ApiConstant.ORDERS)
 @SecurityRequirement(name = "bearerAuth")
 @RequiredArgsConstructor
 public class PaymentController {

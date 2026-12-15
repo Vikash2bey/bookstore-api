@@ -1,6 +1,6 @@
 package com.bookstore.entity;
 
-import com.bookstore.common.exception.InsufficientStockException;
+import com.bookstore.entity.exception.InsufficientStockException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;

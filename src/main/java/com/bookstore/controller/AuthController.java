@@ -1,5 +1,6 @@
 package com.bookstore.controller;
 
+import com.bookstore.common.constants.ApiConstant;
 import com.bookstore.dto.auth.AuthResponse;
 import com.bookstore.common.response.ApiResponse;
 import com.bookstore.dto.auth.LoginRequest;
@@ -15,20 +16,20 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping(ApiConstant.AUTH)
 @RequiredArgsConstructor
 public class AuthController {
 
     private final AuthService authService;
 
-    @PostMapping("/register")
+    @PostMapping(ApiConstant.AUTH_REGISTER)
     public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
         AuthResponse response = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("User registered successfully", response));
     }
 
-    @PostMapping("/login")
+    @PostMapping(ApiConstant.AUTH_LOGIN)
     public ApiResponse<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.success("Login successful", authService.login(request));
     }

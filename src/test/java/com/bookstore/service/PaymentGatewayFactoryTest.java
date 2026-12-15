@@ -3,6 +3,7 @@ package com.bookstore.service;
 import com.bookstore.common.exception.BadRequestException;
 import com.bookstore.service.payment.PaymentGateway;
 import com.bookstore.service.payment.PaymentGatewayFactory;
+import com.bookstore.service.payment.PaymentMethodParser;
 import com.bookstore.common.constants.PaymentMethod;
 import org.junit.jupiter.api.Test;
 
@@ -45,16 +46,16 @@ class PaymentGatewayFactoryTest {
 
     @Test
     void parsesMethodIgnoringCaseAndWhitespace() {
-        assertThat(PaymentMethod.parse(" card ")).isEqualTo(PaymentMethod.CARD);
+        assertThat(PaymentMethodParser.parse(" card ")).isEqualTo(PaymentMethod.CARD);
     }
 
     @Test
     void rejectsUnsupportedAndMissingMethods() {
-        assertThatThrownBy(() -> PaymentMethod.parse("WIRE"))
+        assertThatThrownBy(() -> PaymentMethodParser.parse("WIRE"))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("Unsupported");
-        assertThatThrownBy(() -> PaymentMethod.parse("  "))
+        assertThatThrownBy(() -> PaymentMethodParser.parse("  "))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("required");
-        assertThatThrownBy(() -> PaymentMethod.parse(null))
+        assertThatThrownBy(() -> PaymentMethodParser.parse(null))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("required");
     }
 }

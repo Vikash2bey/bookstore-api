@@ -57,6 +57,9 @@ production keys in a secret manager, not in source control.
 
 ## Try the API
 
+Application endpoints use the `/api/v1` prefix. Unversioned `/api` endpoints
+and the duplicate `/api/v1/orders/checkout` route are not supported.
+
 With the dev server running, browse the endpoints in
 [Swagger UI](http://localhost:8181/swagger-ui/index.html) or open the
 [OpenAPI document](http://localhost:8181/v3/api-docs). Register or log in, then
@@ -70,31 +73,31 @@ $body = @{
     email = "alice@example.com"
     password = "password123"
 } | ConvertTo-Json
-$auth = Invoke-RestMethod -Method Post -Uri http://localhost:8181/api/auth/register `
+$auth = Invoke-RestMethod -Method Post -Uri http://localhost:8181/api/v1/auth/register `
     -ContentType "application/json" -Body $body
 
 $headers = @{ Authorization = "Bearer $($auth.token)" }
-Invoke-RestMethod -Uri http://localhost:8181/api/books
-Invoke-RestMethod -Uri http://localhost:8181/api/cart -Headers $headers
+Invoke-RestMethod -Uri http://localhost:8181/api/v1/books
+Invoke-RestMethod -Uri http://localhost:8181/api/v1/cart -Headers $headers
 ```
 
 Registration returns HTTP 201. If you already have an account, use
-`POST /api/auth/login` with `email` and `password` instead. Both responses
+`POST /api/v1/auth/login` with `email` and `password` instead. Both responses
 include `token`, `tokenType`, `userId`, `email`, and `name`.
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/auth/register` | Register and receive a token |
-| POST | `/api/auth/login` | Log in and receive a token |
-| GET | `/api/books` | List active books |
-| GET | `/api/cart` | Get or create your cart |
-| POST | `/api/cart/items` | Add a book to your cart |
-| PUT | `/api/cart/items/{bookId}` | Update an item's quantity |
-| DELETE | `/api/cart/items/{bookId}` | Remove an item |
-| POST | `/api/orders` or `/api/orders/checkout` | Create an order from your cart |
-| GET | `/api/orders` | List your orders |
-| GET | `/api/orders/{orderId}` | Get one of your orders |
-| POST | `/api/orders/{orderId}/pay` | Pay for an order |
+| POST | `/api/v1/auth/register` | Register and receive a token |
+| POST | `/api/v1/auth/login` | Log in and receive a token |
+| GET | `/api/v1/books` | List active books |
+| GET | `/api/v1/cart` | Get or create your cart |
+| POST | `/api/v1/cart/items` | Add a book to your cart |
+| PUT | `/api/v1/cart/items/{bookId}` | Update an item's quantity |
+| DELETE | `/api/v1/cart/items/{bookId}` | Remove an item |
+| POST | `/api/v1/orders` | Create an order from your cart |
+| GET | `/api/v1/orders` | List your orders |
+| GET | `/api/v1/orders/{orderId}` | Get one of your orders |
+| POST | `/api/v1/orders/{orderId}/pay` | Pay for an order |
 
 Cart, order, and payment endpoints require `Authorization: Bearer <token>`.
 To add an item, send `{"bookId":1,"quantity":2}`; `bookId` must be positive
