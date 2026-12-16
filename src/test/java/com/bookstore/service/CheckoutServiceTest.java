@@ -18,6 +18,9 @@ import com.bookstore.service.order.OrderReservation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -80,6 +83,7 @@ class CheckoutServiceTest {
         book.setId(3L);
         book.setStock(1);
         book.setTitle("Book");
+        book.setActive(true);
         CartItem item = new CartItem();
         item.setBook(book);
         item.setQuantity(2);
@@ -93,6 +97,32 @@ class CheckoutServiceTest {
         assertThatThrownBy(() -> service.checkout(1L, null)).isInstanceOf(InsufficientStockException.class);
         assertThat(book.getStock()).isEqualTo(1);
         verify(orders, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void unavailableLockedBookCannotBePurchasedDespiteActiveCartReference(Boolean active) {
+        Book cartBook = Book.builder().id(3L).active(true).stock(5).build();
+        Book lockedBook = Book.builder().id(3L).active(active).stock(5).build();
+        CartItem item = CartItem.builder().book(cartBook).quantity(2).build();
+        Cart cart = new Cart();
+        cart.getItems().add(item);
+        when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(new User()));
+        when(carts.findByUserIdForUpdate(1L)).thenReturn(Optional.of(cart));
+        when(books.findAllByIdForUpdate(List.of(3L))).thenReturn(List.of(lockedBook));
+        when(reservation.newExpiry()).thenReturn(java.time.LocalDateTime.now().plusMinutes(15));
+
+        assertThatThrownBy(() -> service.checkout(1L, null))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Book is unavailable");
+
+        assertThat(lockedBook.getStock()).isEqualTo(5);
+        assertThat(cartBook.getStock()).isEqualTo(5);
+        assertThat(cart.getItems()).containsExactly(item);
+        verify(orders, never()).save(any());
+        verify(carts, never()).save(any());
+        verifyNoInteractions(mapper);
     }
 
     @Test
@@ -126,8 +156,8 @@ class CheckoutServiceTest {
 
     @Test
     void locksUserAndCartBeforeBooksInIdOrder() {
-        Book first = Book.builder().id(1L).title("First").author("Author").price(BigDecimal.TEN).stock(2).build();
-        Book second = Book.builder().id(2L).title("Second").author("Author").price(BigDecimal.TEN).stock(2).build();
+        Book first = Book.builder().id(1L).title("First").author("Author").price(BigDecimal.TEN).stock(2).active(true).build();
+        Book second = Book.builder().id(2L).title("Second").author("Author").price(BigDecimal.TEN).stock(2).active(true).build();
         Cart cart = Cart.builder().items(new java.util.ArrayList<>(List.of(
                 CartItem.builder().book(second).quantity(1).build(),
                 CartItem.builder().book(first).quantity(1).build()))).build();

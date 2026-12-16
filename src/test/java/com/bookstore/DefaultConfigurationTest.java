@@ -2,6 +2,7 @@ package com.bookstore;
 
 import com.bookstore.config.DataInitializer;
 import com.bookstore.service.order.OrderExpirationScheduler;
+import com.bookstore.service.payment.PaymentReconciliationScheduler;
 import com.bookstore.service.payment.provider.CardPaymentGateway;
 import com.bookstore.service.payment.provider.SimulatedCardPaymentGateway;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,9 @@ class DefaultConfigurationTest {
 
     @MockitoBean
     private OrderExpirationScheduler scheduler;
+
+    @MockitoBean
+    private PaymentReconciliationScheduler reconciliationScheduler;
 
     @Test
     void defaultProfileDoesNotEnableDevelopmentFeatures() throws Exception {

@@ -2,8 +2,9 @@ package com.bookstore.service;
 
 import com.bookstore.dto.BookDto;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface BookService {
-    List<BookDto> getAllBooks();
+    Page<BookDto> getAllBooks(Pageable pageable);
 }

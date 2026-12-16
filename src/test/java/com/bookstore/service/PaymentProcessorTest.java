@@ -22,13 +22,13 @@ class PaymentProcessorTest {
     @Test
     void returnsGatewayTransactionIdAndSupportsRefund() {
         PaymentGateway adapter = mock(PaymentGateway.class);
-        when(adapter.getPaymentMethod()).thenReturn(PaymentMethod.CARD);
-        when(adapter.pay(new BigDecimal("12.00")))
+        when(adapter.getPaymentMethod()).thenReturn(PaymentMethod.VISA);
+        when(adapter.pay(new BigDecimal("12.00"), "attempt-123"))
                 .thenReturn(new PaymentResult(true, "Payment successful", "txn-123"));
         PaymentProcessor processor = new PaymentProcessor(new PaymentGatewayFactory(List.of(adapter)));
 
-        assertThat(processor.process(PaymentMethod.CARD, new BigDecimal("12.00"))).isEqualTo("txn-123");
-        processor.refund(PaymentMethod.CARD, "txn-123", new BigDecimal("12.00"));
+        assertThat(processor.process(PaymentMethod.VISA, new BigDecimal("12.00"), "attempt-123")).isEqualTo("txn-123");
+        processor.refund(PaymentMethod.VISA, "txn-123", new BigDecimal("12.00"));
 
         verify(adapter).refund("txn-123", new BigDecimal("12.00"));
     }
@@ -36,12 +36,24 @@ class PaymentProcessorTest {
     @Test
     void rejectsUnsuccessfulGatewayResult() {
         PaymentGateway adapter = mock(PaymentGateway.class);
-        when(adapter.getPaymentMethod()).thenReturn(PaymentMethod.CARD);
-        when(adapter.pay(new BigDecimal("12.00")))
+        when(adapter.getPaymentMethod()).thenReturn(PaymentMethod.VISA);
+        when(adapter.pay(new BigDecimal("12.00"), "attempt-123"))
                 .thenReturn(new PaymentResult(false, "Card declined", null));
         PaymentProcessor processor = new PaymentProcessor(new PaymentGatewayFactory(List.of(adapter)));
 
-        assertThatThrownBy(() -> processor.process(PaymentMethod.CARD, new BigDecimal("12.00")))
+        assertThatThrownBy(() -> processor.process(PaymentMethod.VISA, new BigDecimal("12.00"), "attempt-123"))
                 .isInstanceOf(PaymentFailedException.class).hasMessage("Card declined");
+    }
+
+    @Test
+    void missingTransactionIdIsAnUnknownOutcomeRatherThanDefinitiveDecline() {
+        PaymentGateway adapter = mock(PaymentGateway.class);
+        when(adapter.getPaymentMethod()).thenReturn(PaymentMethod.VISA);
+        when(adapter.pay(new BigDecimal("12.00"), "attempt-123"))
+                .thenReturn(new PaymentResult(true, "Charged", null));
+        PaymentProcessor processor = new PaymentProcessor(new PaymentGatewayFactory(List.of(adapter)));
+
+        assertThatThrownBy(() -> processor.process(PaymentMethod.VISA, new BigDecimal("12.00"), "attempt-123"))
+                .isInstanceOf(IllegalStateException.class).isNotInstanceOf(PaymentFailedException.class);
     }
 }

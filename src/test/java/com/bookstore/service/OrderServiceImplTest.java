@@ -13,6 +13,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
+import java.util.List;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -50,5 +54,22 @@ class OrderServiceImplTest {
 
         assertThat(service.getOrder(7L, 12L)).isSameAs(result);
         verify(orders).findByIdAndUserId(12L, 7L);
+    }
+
+    @Test
+    void forwardsUserAndPagingToRepositoryAndPreservesMetadata() {
+        Order order = new Order();
+        OrderDto dto = mock(OrderDto.class);
+        var pageable = PageRequest.of(1, 2, Sort.by("createdAt").descending());
+        when(orders.findByUserId(7L, pageable)).thenReturn(new PageImpl<>(List.of(order), pageable, 3));
+        when(mapper.toDto(order)).thenReturn(dto);
+
+        var result = service.getOrdersForUser(7L, pageable);
+
+        assertThat(result.getContent()).containsExactly(dto);
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getTotalPages()).isEqualTo(2);
+        assertThat(result.getNumber()).isEqualTo(1);
+        verify(orders).findByUserId(7L, pageable);
     }
 }

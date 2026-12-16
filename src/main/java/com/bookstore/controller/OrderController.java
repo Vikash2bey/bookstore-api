@@ -19,7 +19,11 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
 
 @RestController
 @RequestMapping(ApiConstant.ORDERS)
@@ -43,9 +47,11 @@ public class OrderController {
     }
 
     @GetMapping
-    public ApiResponse<List<OrderDto>> getOrders(Authentication authentication) {
+    public ApiResponse<PagedModel<OrderDto>> getOrders(Authentication authentication,
+            @ParameterObject @PageableDefault(size = 20, sort = {"createdAt", "id"},
+                    direction = Sort.Direction.DESC) Pageable pageable) {
         return ApiResponse.success("Orders retrieved successfully",
-                orderService.getOrdersForUser(currentUser.id(authentication)));
+                new PagedModel<>(orderService.getOrdersForUser(currentUser.id(authentication), pageable)));
     }
 
     @GetMapping("/{orderId}")

@@ -35,7 +35,7 @@ public class OrderStockRestorationService {
             if (book == null) {
                 throw new ResourceNotFoundException("Book not found: " + item.getBook().getId());
             }
-            book.setStock(book.getStock() + item.getQuantity());
+            book.setStock(Math.addExact(book.getStock(), item.getQuantity()));
         }
     }
 }

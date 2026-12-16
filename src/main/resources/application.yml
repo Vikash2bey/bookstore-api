@@ -2,6 +2,9 @@ server:
   port: ${SERVER_PORT:8080}
 
 app:
+  payments:
+    attempt-timeout: ${PAYMENT_ATTEMPT_TIMEOUT:PT5M}
+    reconciliation-check-interval: ${PAYMENT_RECONCILIATION_CHECK_INTERVAL:PT1M}
   orders:
     reservation-duration: ${ORDER_RESERVATION_DURATION:PT15M}
     expiration-check-interval: ${ORDER_EXPIRATION_CHECK_INTERVAL:PT1M}

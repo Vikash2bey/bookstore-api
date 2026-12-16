@@ -1,7 +1,6 @@
 package com.bookstore.service.order;
 
 import com.bookstore.entity.Order;
-import com.bookstore.common.constants.OrderStatus;
 import com.bookstore.common.constants.PaymentStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,9 +42,8 @@ public class OrderReservation {
         if (LocalDateTime.now().isBefore(expiresAt)) {
             return false;
         }
+        order.expireReservation(LocalDateTime.now(), expiresAt);
         stockRestorer.restore(order);
-        order.setPaymentStatus(PaymentStatus.EXPIRED);
-        order.setStatus(OrderStatus.CANCELLED);
         log.info("Order {} expired and its stock was released", order.getId());
         return true;
     }

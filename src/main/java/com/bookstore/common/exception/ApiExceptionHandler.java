@@ -2,6 +2,7 @@ package com.bookstore.common.exception;
 
 import com.bookstore.common.response.ApiResponse;
 import com.bookstore.entity.exception.InsufficientStockException;
+import com.bookstore.entity.exception.OrderStateException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,9 +42,9 @@ public class ApiExceptionHandler {
         );
     }
 
-    @ExceptionHandler(ConflictException.class)
+    @ExceptionHandler({ConflictException.class, OrderStateException.class})
     public ResponseEntity<ApiResponse<Void>> handleConflict(
-            ConflictException exception) {
+            RuntimeException exception) {
 
         return response(
                 HttpStatus.CONFLICT,

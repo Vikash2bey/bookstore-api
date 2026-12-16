@@ -12,7 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 @Service
 @RequiredArgsConstructor
@@ -30,11 +31,10 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<OrderDto> getOrdersForUser(Long userId) {
-        List<OrderDto> orders = orderRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(orderMapper::toDto)
-                .toList();
-        log.debug("Retrieved {} orders for user {}", orders.size(), userId);
+    public Page<OrderDto> getOrdersForUser(Long userId, Pageable pageable) {
+        Page<OrderDto> orders = orderRepository.findByUserId(userId, pageable).map(orderMapper::toDto);
+        log.debug("Retrieved {} orders for user {} on page {}", orders.getNumberOfElements(), userId,
+                orders.getNumber());
         return orders;
     }
 

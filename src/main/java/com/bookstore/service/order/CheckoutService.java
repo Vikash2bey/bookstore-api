@@ -97,6 +97,9 @@ public class CheckoutService {
             if (book == null) {
                 throw new ResourceNotFoundException("Book not found: " + item.getBook().getId());
             }
+            if (!Boolean.TRUE.equals(book.getActive())) {
+                throw new BadRequestException("Book is unavailable");
+            }
             if (!book.hasStock(item.getQuantity())) {
                 throw new InsufficientStockException("Insufficient stock for book " + book.getTitle()
                         + ". Requested: " + item.getQuantity() + ", Available: " + book.getStock());

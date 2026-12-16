@@ -2,10 +2,11 @@ package com.bookstore.service;
 
 import com.bookstore.dto.OrderDto;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface OrderService {
     OrderDto createOrder(Long userId, String idempotencyKey);
-    List<OrderDto> getOrdersForUser(Long userId);
+    Page<OrderDto> getOrdersForUser(Long userId, Pageable pageable);
     OrderDto getOrder(Long userId, Long orderId);
 }

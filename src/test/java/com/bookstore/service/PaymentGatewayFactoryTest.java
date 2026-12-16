@@ -19,17 +19,17 @@ class PaymentGatewayFactoryTest {
     @Test
     void selectsAdapterByMethod() {
         PaymentGateway adapter = mock(PaymentGateway.class);
-        when(adapter.getPaymentMethod()).thenReturn(PaymentMethod.CARD);
+        when(adapter.getPaymentMethod()).thenReturn(PaymentMethod.VISA);
         PaymentGatewayFactory factory = new PaymentGatewayFactory(List.of(adapter));
 
-        assertThat(factory.getGateway(PaymentMethod.CARD)).isSameAs(adapter);
+        assertThat(factory.getGateway(PaymentMethod.VISA)).isSameAs(adapter);
     }
 
     @Test
     void unsupportedMethodIsRejected() {
         PaymentGatewayFactory factory = new PaymentGatewayFactory(List.of());
 
-        assertThatThrownBy(() -> factory.getGateway(PaymentMethod.CARD))
+        assertThatThrownBy(() -> factory.getGateway(PaymentMethod.VISA))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("Unsupported");
     }
 
@@ -37,20 +37,23 @@ class PaymentGatewayFactoryTest {
     void rejectsDuplicateAdapters() {
         PaymentGateway first = mock(PaymentGateway.class);
         PaymentGateway second = mock(PaymentGateway.class);
-        when(first.getPaymentMethod()).thenReturn(PaymentMethod.CARD);
-        when(second.getPaymentMethod()).thenReturn(PaymentMethod.CARD);
+        when(first.getPaymentMethod()).thenReturn(PaymentMethod.VISA);
+        when(second.getPaymentMethod()).thenReturn(PaymentMethod.VISA);
 
         assertThatThrownBy(() -> new PaymentGatewayFactory(List.of(first, second)))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("CARD");
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("VISA");
     }
 
     @Test
     void parsesMethodIgnoringCaseAndWhitespace() {
-        assertThat(PaymentMethodParser.parse(" card ")).isEqualTo(PaymentMethod.CARD);
+        assertThat(PaymentMethodParser.parse(" visa ")).isEqualTo(PaymentMethod.VISA);
+        assertThat(PaymentMethodParser.parse(" master ")).isEqualTo(PaymentMethod.MASTER);
     }
 
     @Test
     void rejectsUnsupportedAndMissingMethods() {
+        assertThatThrownBy(() -> PaymentMethodParser.parse("CARD"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("Unsupported");
         assertThatThrownBy(() -> PaymentMethodParser.parse("WIRE"))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("Unsupported");
         assertThatThrownBy(() -> PaymentMethodParser.parse("  "))

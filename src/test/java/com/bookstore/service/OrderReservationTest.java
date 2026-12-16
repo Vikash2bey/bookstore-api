@@ -56,9 +56,6 @@ class OrderReservationTest {
     }
 
     private Order order(PaymentStatus paymentStatus, LocalDateTime expiry) {
-        Order order = new Order();
-        order.setPaymentStatus(paymentStatus);
-        order.setExpiresAt(expiry);
-        return order;
+        return Order.builder().paymentStatus(paymentStatus).expiresAt(expiry).build();
     }
 }
